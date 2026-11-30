@@ -11,6 +11,11 @@
       "description": "A pixel-art Christmas Eve theme for Claude Code."
     },
     {
+      "name": "file-tree",
+      "source": "./plugins/file-tree",
+      "description": "Shows the project's file tree in a side pane and highlights each file while Claude edits it"
+    },
+    {
       "name": "sencha",
       "source": "./plugins/sencha",
       "description": "A side pane that opens with the Sencha icon at its top"

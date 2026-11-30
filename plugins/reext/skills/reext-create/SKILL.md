@@ -21,7 +21,7 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
 
 # **Create a ReExt Application
 
-* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the application name; recommend `MyApp` - put answer in `<AppName>`
+* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the application name; use . as default option; have one other option be `MyApp` - put answer in `<AppName>`
 * Run Model Context Protocol tool `reext-create-app`
     - progress=true
     - cwd=`<rootFolder>`
@@ -44,7 +44,7 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
     * never write the key into the skill or any file in the repo
     * use the environment variable key reference in main.tsx to set reextkey={import.meta.env.VITE_REEXT_KEY} of ReExtProvider
 
-* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if the user has a design artifact to implement (yes or no) - show each artifact as a clickable link in the `AskUserQuestion` options
+* Call the `AskUserQuestion` tool (not a plain-text prompt) with a list of design artifacts as selectable options with each selectable option having a link to the design artifact - to ask if the user has a design artifact to implement (yes or no)
 * if no, do the following: 
     * for vite require the port to be 1977 - stop the port if it is running
     * do not do npm run build
@@ -54,7 +54,6 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
     * complete the skill and exit; 
 * if yes, continue to the next step
 
-* Call the `AskUserQuestion` tool (not a plain-text prompt) with all design artifacts as selectable options
 * clear out all of the existing views in the application, do not clear out the public folder
 * create all mock json in a data folder - each source as a separate file - and import into app
 * use store config prop for all components needing data
@@ -85,5 +84,5 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
 * do npm run dev
 * for vite require the port to be 1977 - stop the port if it is running
 * open the app in the in-app browser as a developer build
-* verify with puppeteer and screen shots that everything works and all data displays
+* verify with screen shots that everything works and all data displays
 * create a SUMMARY.md in the root folder of the application
