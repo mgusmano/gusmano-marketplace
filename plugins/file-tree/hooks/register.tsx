@@ -236,8 +236,17 @@ function rippleSvg(phase: Phase) {
   )
 }
 
-function openPane($: EngineInterface) {
-  return $.ui.open({ id: PANE, title: TITLE })
+// Opens the pane when a window is attached to this session. Returns false when none is,
+// as in a headless or non-interactive session, rather than throwing.
+async function openPane($: EngineInterface) {
+  const surfaces = await $.session.surfaces().catch(() => [])
+  if (surfaces.length === 0) return false
+  try {
+    await $.ui.open({ id: PANE, title: TITLE })
+    return true
+  } catch {
+    return false
+  }
 }
 
 // A file's text, or null when it cannot be read (missing, binary or over 4 MiB).
@@ -320,10 +329,10 @@ export const register: Register = on => {
   on('command.run', { command: 'file-tree' }, async $ => {
     listings.clear()
     await update($, rev, n => n + 1)
-    await openPane($)
+    const isOpen = await openPane($)
     startPolling($)
 
-    return { text: 'File tree pane opened.' }
+    return { text: isOpen ? 'File tree pane opened.' : 'No window is attached to this session, so the file tree pane cannot be shown.' }
   })
 
   // While the model streams an Edit/Write call, show its file as soon as the
