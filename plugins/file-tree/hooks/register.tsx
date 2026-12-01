@@ -38,6 +38,11 @@ const changed = atom({ plugin: 'file-tree', key: 'changed' } as const, [], { sha
 const closed = atom({ plugin: 'file-tree', key: 'closed' } as const, [], { shape: 'paths-1' })
 const rev = atom({ plugin: 'file-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
 const selected = atom({ plugin: 'file-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
+// Edited files the person has switched to show in full, rather than as a diff.
+const entireFile = atom({ plugin: 'file-tree', key: 'entireFile' } as const, [], { shape: 'paths-1' })
+// The folder the pane shows, fixed when the session starts. Only this folder is listed,
+// even if the session's working folder moves (a shell `cd`, or a folder a command creates).
+const pinned = atom({ plugin: 'file-tree', key: 'pinned' } as const, [], { shape: 'paths-1' })
 // Kept in an atom, not a module variable: a reload of the plugin's code empties module variables.
 const baselines = atom({ plugin: 'file-tree', key: 'baselines' } as const, [] as Baseline[], { shape: 'baselines-1' })
 // Baselines larger than this are not kept, so the diff falls back to git.
@@ -61,6 +66,16 @@ let isPolling = false
 
 async function cwd($: EngineInterface) {
   return (await $.session.cwd()).replace(/\/+$/, '')
+}
+
+// The folder the pane was opened on. Falls back to the working folder only if none was pinned yet.
+async function pinnedRoot($: EngineInterface) {
+  const [root] = await read($, pinned)
+  if (root !== undefined) return root
+  const start = await cwd($)
+  await update($, pinned, () => [start])
+
+  return start
 }
 
 function relative(root: string, path: string) {
@@ -91,10 +106,13 @@ function signature(entries: FsEntry[]) {
 async function list($: EngineInterface, root: string, dir: string) {
   const known = listings.get(dir)
   if (known) return known
-  const entries = sortEntries(await $.fs.list(dir === '' ? root : `${root}/${dir}`).catch(() => []))
-  listings.set(dir, entries)
+  const fresh = await $.fs.list(dir === '' ? root : `${root}/${dir}`).then(sortEntries).catch(() => undefined)
+  // A failed read (a file being replaced mid-write, say) is not cached as an empty folder,
+  // so the next draw reads it again instead of hiding its files.
+  if (fresh === undefined) return []
+  listings.set(dir, fresh)
 
-  return entries
+  return fresh
 }
 
 async function walk(
@@ -122,7 +140,7 @@ async function poll($: EngineInterface) {
   if (isPolling) return
   isPolling = true
   try {
-    const root = await cwd($)
+    const root = await pinnedRoot($)
     let isChanged = false
     for (const [dir, old] of [...listings]) {
       const fresh = await $.fs
@@ -287,6 +305,8 @@ async function changeFor($: EngineInterface, root: string, path: string) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     listings.clear()
+    const start = await cwd($)
+    await update($, pinned, () => [start])
     await $.command.register({
       name: 'file-tree',
       description: 'Show the project file tree in a side pane',
@@ -309,7 +329,7 @@ export const register: Register = on => {
   // While the model streams an Edit/Write call, show its file as soon as the
   // path in the call's arguments is complete: before the tool even runs.
   on('turn.step', async function* ($, e, next) {
-    const root = await cwd($)
+    const root = await pinnedRoot($)
     const calls = new Map<number, { buf: string; isDone: boolean }>()
     for await (const chunk of next(e)) {
       yield chunk
@@ -341,7 +361,7 @@ export const register: Register = on => {
       // an Edit or Write: scan before and after, and show the new or changed ones as saved.
       if (e.tool !== 'Bash' && !e.tool.startsWith('mcp__')) return next(e)
 
-      const root = await cwd($)
+      const root = await pinnedRoot($)
       const before = await scan($, root).catch(() => new Map<string, string>())
       const ran = await next(e)
       const after = await scan($, root).catch(() => new Map<string, string>())
@@ -382,7 +402,7 @@ export const register: Register = on => {
     }
     const input = e as { file_path?: string; notebook_path?: string }
     const raw = input.file_path ?? input.notebook_path
-    const root = await cwd($)
+    const root = await pinnedRoot($)
     const path = raw === undefined ? undefined : relative(root, raw)
     if (path === undefined) return next(e)
 
@@ -445,7 +465,7 @@ export const register: Register = on => {
     const version = await versionString($)
 
     await read($, rev)
-    const root = await cwd($)
+    const root = await pinnedRoot($)
     const closedDirs = new Set(await read($, closed))
     const live = await read($, activity)
     const phases = new Map(live.map(a => [a.path, a.phase] as const))
@@ -456,6 +476,8 @@ export const register: Register = on => {
 
     // The file picked in the tree: an edited one shows its diff, any other its contents.
     const [diffPath] = await read($, selected)
+    const entireFiles = new Set(await read($, entireFile))
+    const showFile = diffPath !== undefined && entireFiles.has(diffPath)
     const isEdited = diffPath !== undefined && doneSet.has(diffPath)
     const view = diffPath === undefined || !isEdited ? undefined : await changeFor($, root, diffPath)
     const picked = diffPath === undefined || isEdited ? undefined : await readText($, `${root}/${diffPath}`)
@@ -517,66 +539,39 @@ export const register: Register = on => {
         <Box flexDirection="column" marginTop={1}>
           {tree.length === 0 && <Text dimColor>Empty folder.</Text>}
           {tree.map(row => {
-            const indent = '  '.repeat(row.depth)
-            if (row.isDir) {
-              const isOpen = !closedDirs.has(row.path)
-              const phase = dirPhase.get(row.path)
-
-              return (
-                <Box key={`row:${row.path}`} flexDirection="row" alignItems="center">
-                  <Text>{indent}</Text>
-                  <Button
-                    key={`dir:${row.path}`}
-                    plain
-                    label={`${isOpen ? '▾' : '▸'} ${row.name}/`}
-                    onPress={() => toggle(row.path)}
-                  />
-                  {phase && ripple(`dir:${row.path}`, phase)}
-                </Box>
-              )
-            }
-            const phase = phases.get(row.path)
-            if (phase) {
-              return (
-                <Box
-                  key={`file:${row.path}`}
-                  flexDirection="row"
-                  gap={1}
-                  alignItems="center"
-                  backgroundColor={LOOK[phase].tint}
-                >
-                  <Text>{indent}</Text>
-                  {ripple(`file:${row.path}`, phase)}
-                  <Text weight="bold" wrap="truncate-end">{row.name}</Text>
-                  <Text color={LOOK[phase].text} italic>{LOOK[phase].label}</Text>
-                </Box>
-              )
-            }
-            if (doneSet.has(row.path)) {
-              return (
-                <Box key={`edited:${row.path}`} flexDirection="row" alignItems="center">
-                  <Box width={row.depth * 2} />
-                  <Box width={2}><Text color="success">●</Text></Box>
-                  <Button
-                    key={`name:${row.path}`}
-                    plain
-                    label={row.name}
-                    onPress={() => update($, selected, () => [row.path])}
-                  />
-                  {row.path === last && <Text color="success" weight="bold">  (last edit)</Text>}
-                </Box>
-              )
-            }
+            // Every row uses the same columns, so names line up: indent, then one fixed status
+            // slot. A folder's expander sits in that slot, where a file shows its ripple or saved
+            // dot. A folder that is busy ripples after its name.
+            const isOpen = row.isDir && !closedDirs.has(row.path)
+            const phase = row.isDir ? dirPhase.get(row.path) : phases.get(row.path)
+            const isSaved = !row.isDir && doneSet.has(row.path)
 
             return (
-              <Box key={`plain:${row.path}`} flexDirection="row" alignItems="center">
-                <Box width={row.depth * 2 + 2} />
+              <Box
+                key={`file:${row.path}`}
+                flexDirection="row"
+                alignItems="center"
+                backgroundColor={!row.isDir && phase ? LOOK[phase].tint : undefined}
+              >
+                <Box width={row.depth * 2} />
+                <Box width={3}>
+                  {row.isDir
+                    ? <Button key={`fold:${row.path}`} plain label={isOpen ? '▼' : '▶'} onPress={() => toggle(row.path)} />
+                    : phase
+                      ? ripple(`status:${row.path}`, phase)
+                      : isSaved
+                        ? <Text color="success"> ●</Text>
+                        : <Text> </Text>}
+                </Box>
                 <Button
                   key={`name:${row.path}`}
                   plain
-                  label={row.name}
-                  onPress={() => update($, selected, () => [row.path])}
+                  label={row.isDir ? `${row.name}/` : row.name}
+                  onPress={() => row.isDir ? toggle(row.path) : update($, selected, () => [row.path])}
                 />
+                {row.isDir && phase && <Box marginLeft={1}>{ripple(`dir:${row.path}`, phase)}</Box>}
+                {!row.isDir && phase && <Text color={LOOK[phase].text} italic>{'  '}{LOOK[phase].label}</Text>}
+                {row.path === last && isSaved && <Text color="success" weight="bold">  (last edit)</Text>}
               </Box>
             )
           })}
@@ -606,7 +601,13 @@ export const register: Register = on => {
           <Box flexDirection="column" marginTop={1}>
             <Box flexDirection="row" alignItems="center" gap={1}>
               <Text weight="bold" wrap="truncate-start">{diffPath}</Text>
-              <Button key="close-diff" label="close diff" onPress={() => update($, selected, () => [])} />
+              {!view.isCreated && (
+                <Button key="show-diff" label="Diff" onPress={() => update($, entireFile, list => list.filter(p => p !== diffPath))} />
+              )}
+              {!view.isCreated && (
+                <Button key="show-file" label="Entire file" onPress={() => update($, entireFile, list => [...list.filter(p => p !== diffPath), diffPath])} />
+              )}
+              <Button key="close-diff" label="Close" onPress={() => update($, selected, () => [])} />
             </Box>
             {view.isCreated && (
               <>
@@ -616,17 +617,27 @@ export const register: Register = on => {
                   : diffBody(view.current, 'source')}
               </>
             )}
-            {!view.isCreated && view.base !== undefined && <Text dimColor>Compared with {view.base}</Text>}
-            {!view.isCreated && clipped === undefined && (
+            {!view.isCreated && showFile && (
+              <>
+                {view.current === null
+                  ? <Text dimColor>The file could not be read.</Text>
+                  : diffBody(view.current.length > MAX_SHOWN_CHARS ? view.current.slice(0, MAX_SHOWN_CHARS) : view.current, 'source')}
+                {view.current !== null && view.current.length > MAX_SHOWN_CHARS && (
+                  <Text dimColor>File too long to show in full; the first part is shown.</Text>
+                )}
+              </>
+            )}
+            {!view.isCreated && !showFile && view.base !== undefined && <Text dimColor>Compared with {view.base}</Text>}
+            {!view.isCreated && !showFile && clipped === undefined && (
               <>
                 <Text dimColor>No starting text was saved: this file was edited before the plugin last reloaded. Edit it again to start a diff. Showing the file as it is.</Text>
                 {diffBody(view.current ?? '', 'source')}
               </>
             )}
-            {clipped !== undefined && clipped.text === '' && (
+            {!view.isCreated && !showFile && clipped !== undefined && clipped.text === '' && (
               <Text dimColor>{clipped.isClipped ? 'The diff is too long to draw.' : 'No changes to show.'}</Text>
             )}
-            {clipped !== undefined && clipped.text !== '' && (
+            {!view.isCreated && !showFile && clipped !== undefined && clipped.text !== '' && (
               <>
                 {clipped.isClipped && <Text dimColor>Diff too long to show in full; the first changes are shown.</Text>}
                 {diffBody(clipped.text, 'diff')}

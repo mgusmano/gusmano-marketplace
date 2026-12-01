@@ -21,7 +21,7 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
 
 # **Create a ReExt Application
 
-* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the application name; use . as default option; have one other option be `MyApp` - put answer in `<AppName>`
+* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the application name; use . as default recommended option; have one other option be `MyApp` - put answer in `<AppName>`
 * Run Model Context Protocol tool `reext-create-app`
     - progress=true
     - cwd=`<rootFolder>`
@@ -55,7 +55,10 @@ Update the progress after every tool call.  For mcp__ccd_turn__update_plan you m
 * if yes, continue to the next step
 
 * clear out all of the existing views in the application, do not clear out the public folder
-* create all mock json in a data folder - each source as a separate file - and import into app
+* create a new folder under src with the name representing the selected design artifact - call it <artifactFolder>
+* create a main page for the selected design artifact in the folder created above - call it <artifactFolder>View.tsx
+* create a new data folder as a child of <artifactFolder> and create all mock json in that data folder - each source as a separate file 
+* import all data files into <artifactFolder>View.tsx
 * use store config prop for all components needing data
 * point to mock data only if no connector data from the design artifact
 * for any css use tailwindcss as styles, no inline css in React JSX or html tags
