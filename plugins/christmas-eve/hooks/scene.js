@@ -327,7 +327,7 @@ ${STARS}
 </svg>
 
 <svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet">
-<g opacity="0.2" transform="translate(201 237.5)">${SENCHA_LOGO}</g>
+<g opacity="0.2" transform="translate(201 269.5) scale(11.519230769)">${SENCHA_LOGO}</g>
 </svg>
 
 <svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax meet" overflow="visible">
