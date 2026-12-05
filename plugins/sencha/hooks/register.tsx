@@ -550,8 +550,8 @@ export const register: Register = on => {
       }
       const { Svg, Image } = ui as { Svg?: any; Image?: any }
       const header = e.surface === 'desktop'
-        ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Claude Code Companion" version={await versionString($)} />
-        : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Claude Code Companion" version={await versionString($)} />
+        ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha" version={await versionString($)} />
+        : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha" version={await versionString($)} />
 
       return (
         <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom} >
@@ -660,8 +660,8 @@ export const register: Register = on => {
         if (dropped.length > 0) $.ui.log(`expander props: dropped ${dropped.join(', ')}`)
         const { Svg, Image } = ui as { Svg?: any; Image?: any }
         const header = e.surface === 'desktop'
-          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Claude Code Companion" version={await versionString($)} />
-          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Claude Code Companion" version={await versionString($)} />
+          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha" version={await versionString($)} />
+          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha" version={await versionString($)} />
         return (
           <Box flexDirection="column">
             <Box flexDirection="row">

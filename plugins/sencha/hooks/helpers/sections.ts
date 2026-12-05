@@ -475,7 +475,7 @@ export function expanderHtml(): string {
 <body>
 <header class="page">
   <div class="titles">
-    <h1>Sencha Claude Code Companion</h1>
+    <h1>Sencha</h1>
     <span class="actions">
       <button type="button" class="toggle all" id="expand-all">Expand All</button>
       <button type="button" class="toggle all" id="collapse-all">Collapse All</button>

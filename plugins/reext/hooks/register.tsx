@@ -24,7 +24,7 @@ async function confirmDelete($: EngineInterface) {
 export const register: Register = on => {
   let hoverHints: Partial<Record<'above' | 'pane', string>> = {}
   let subHeading = 'Plugin Loaded'
-  // whether the Sencha Claude Code Companion band is drawn above the prompt; hidden until toggled on
+  // whether the Sencha band is drawn above the prompt; hidden until toggled on
   let isCompanionShown = false
   // whether Santa's sleigh is drawn on the Christmas theme's backdrop; the theme owns it, this tracks what we last asked for (starts hidden)
   let isSantaShown = false
@@ -176,7 +176,7 @@ export const register: Register = on => {
                     <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
                   </Box>
                   <Box marginLeft={1} >
-                    <Button key="toggle-companion" label={isCompanionShown ? 'Hide Sencha Claude Code Companion' : 'Show Sencha Claude Code Companion'} onPress={() => { isCompanionShown = !isCompanionShown; $.ui.invalidate('ui.render') }} />
+                    <Button key="toggle-companion" label={isCompanionShown ? 'Hide Sencha' : 'Show Sencha'} onPress={() => { isCompanionShown = !isCompanionShown; $.ui.invalidate('ui.render') }} />
                   </Box>
                   <Box marginLeft={1} >
                     <Button key="toggle-santa" label={isSantaShown ? 'Hide Santa' : 'Show Santa'} onPress={() => { isSantaShown = !isSantaShown; $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' }).catch(err => doError($, err)); $.ui.invalidate('ui.render') }} />
