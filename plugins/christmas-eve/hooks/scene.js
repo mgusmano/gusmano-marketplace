@@ -324,9 +324,11 @@ ${SYMBOLS}${BULB_SYMBOLS}
 <rect width="1600" height="1000" fill="url(#sky)"/>
 ${STARS}
 </svg>
+<!--
 <svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet">
 <g opacity="0.2" transform="translate(201 237.5)">${REXT_LOGO}</g>
 </svg>
+--!>
 <svg width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax meet" overflow="visible">
 <rect x="-2000" y="-2000" width="5600" height="3000" fill="url(#grid)" opacity="0.12"/>
 <circle cx="${mx}" cy="${my}" r="170" fill="url(#mglow)"/>
