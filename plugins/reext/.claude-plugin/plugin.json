@@ -1,6 +1,6 @@
 {
   "name": "reext",
-  "version": "0.0.92",
+  "version": "0.0.93",
   "description": "ReExt Claude Code Mod",
   "displayName": "ReExt",
   "types": "./types/index.d.ts",
@@ -14,7 +14,6 @@
   "skills": [
     "./"
   ],
-  "lspServers": "./.lsp.json",
   "homepage": "https://github.com/gusmano-marketplace",
   "repository": "https://github.com/gusmano-marketplace",
   "documentationUrl": "https://github.com/gusmano-marketplace",

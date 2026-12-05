@@ -331,7 +331,6 @@ export const register: Register = on => {
     await update($, rev, n => n + 1)
     const isOpen = await openPane($)
     startPolling($)
-
     return { text: isOpen ? 'File tree pane opened.' : 'No window is attached to this session, so the file tree pane cannot be shown.' }
   })
 
