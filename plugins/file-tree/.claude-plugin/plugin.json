@@ -1,6 +1,6 @@
 {
   "name": "file-tree",
-  "version": "0.0.93",
+  "version": "0.0.94",
   "description": "Shows the project's file tree in a side pane and highlights each file while Claude edits it",
   "types": "./types/index.d.ts"
 }
