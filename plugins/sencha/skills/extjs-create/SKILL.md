@@ -26,6 +26,11 @@ Use this skill to create an ExtJS application
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the application name; use . as default recommended option; have one other option be `MyApp` - put answer in `<AppName>`
 * if the application name is not `.` then create a new folder with the application name and set `<rootFolder>` to that folder, otherwise set `<rootFolder>` to the current working directory
 
+* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if dark mode should be enabled (yes or no)
+    * if yes, do the following: 
+        * provide for a lignt and dark mode for the page  
+    * if no, continue to the next step
+
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if modern or classic toolkit should be used (modern or classic)  
 * put answer in `<toolkit>`
 
@@ -43,7 +48,7 @@ Use this skill to create an ExtJS application
 * if no, do the following: 
     * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
     * Run Model Context Protocol tool `extjs-tools_sencha-app-watch`
-        - progress=true
+        - progress=false
         - cwd=`<appFolder>`
     * open the app in the in-app browser or the vs code browser and verify that everything works and all data displays
     * verify with screen shots that everything works and all data displays
@@ -56,7 +61,7 @@ Use this skill to create an ExtJS application
     * if no, do the following: 
         * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
         * Run Model Context Protocol tool `extjs-tools_sencha-app-watch`
-            - progress=true
+            - progress=false
             - cwd=`<appFolder>`
         * open the app in the in-app browser or the vs code browser and verify that everything works and all data displays
         * verify with screen shots that everything works and all data displays
@@ -98,22 +103,20 @@ Use this skill to create an ExtJS application
 * add a toggable set of icon buttons in the upper right corner to toggle between light and dark mode - the default mode is dark mode
 * include a small banner at the bottom of the page with the Ext JS version, toolkit and theme used in the application - use a small font size and light gray color for the text
 
-* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if dark mode should be enabled (yes or no)
-    * if yes, do the following: 
-        * provide for a lignt and dark mode for the page  
-    * if no, continue to the next step
-
-* Dev Server & Smoke Test Validation
+* Dev Server
     * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
     * Run Model Context Protocol tool `extjs-tools_sencha-app-watch`
-        - progress=true
+        - progress=false
         - cwd=`<appFolder>`
-    * use Playwright to produce basic smoke test to find runtime errors. 
-    * Resolve any errors from Playwright and view the new output of `extjs-tools_sencha-app-watch` until no more errors
+
+* Smoke Test Validation
+    * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if a smoke test should be run (yes or no)
+        * if yes, do the following: 
+            * use Playwright to produce basic smoke test to find runtime errors. 
+            * Resolve any errors from Playwright and view the new output of `extjs-tools_sencha-app-watch` until no more errors
 
 * open the app in the in-app browser or the vs code browser and verify that everything works and all data displays
 * verify with screen shots that everything works and all data displays
-* delete the .playwright-mcp folder from the project
 
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if a git repository should be created (yes or no)
     * if yes, do the following: 
@@ -123,4 +126,9 @@ Use this skill to create an ExtJS application
         * gh repo create --source=. --remote=origin --private --push   
     * if no, do not create git repository and continue to the next step
 
-* create a SUMMARY.md in the root folder of the application
+* Finalize
+    * delete the .playwright-mcp folder from the root folder of the session and of the project
+    * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if the dev server should be stopped (yes or no)
+        * if yes, do the following: 
+            * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
+    * create a SUMMARY.md in the root folder of the application

@@ -93,6 +93,9 @@ export const register: Register = on => {
   const nowSeconds = Math.floor(Date.now() / 1000)
   const nowDisplay = new Date(nowSeconds * 1000).toLocaleString()
   let hoverHints: Partial<Record<'above' | 'pane', string>> = {}
+  // Santa's sleigh and the falling snow on the Christmas theme's backdrop; same state and defaults as the ReExt plugin (Santa starts hidden, snow starts shown)
+  let isSantaShown = false
+  let isSnowShown = true
 
   on('session.start', async ($, e, next) => {
     //$.ui.log(`session.start:e ${JSON.stringify(e)}`)
@@ -455,6 +458,14 @@ export const register: Register = on => {
 
 
   // AbovePrompt messages
+  on('ui.message', { element: 'design-artifact' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      await commandSencha($).catch(err => doError($, err))
+      await $.command.run({ command: 'design-artifact', args: '' }).catch(err => doError($, err))
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('ui.message', { element: 'extjs-upgrade' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
       await commandSencha($).catch(err => doError($, err))
@@ -475,6 +486,14 @@ export const register: Register = on => {
     if ((e.data as { press?: boolean }).press === true) {
       await commandSencha($).catch(err => doError($, err))
       await $.command.run({ command: 'extjs-create', args: '' }).catch(err => doError($, err))
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('ui.message', { element: 'extjs-publish' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      await commandSencha($).catch(err => doError($, err))
+      await $.command.run({ command: 'extjs-publish', args: '' }).catch(err => doError($, err))
     }
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -521,6 +540,34 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
+  on('ui.message', { element: 'open-files' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      await $.command.run({ command: 'file-tree', args: '' })
+        .catch(err => doError($, err))
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('ui.message', { element: 'toggle-santa' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      isSantaShown = !isSantaShown
+      await $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' })
+        .catch(err => doError($, err))
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('ui.message', { element: 'toggle-snow' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      isSnowShown = !isSnowShown
+      await $.command.run({ command: 'snow', args: isSnowShown ? 'show' : 'hide' })
+        .catch(err => doError($, err))
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('ui.message', { element: 'reext-migrate' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
       await commandSencha($).catch(err => doError($, err))
@@ -561,16 +608,21 @@ export const register: Register = on => {
             <Client key="help" module="./components/button.tsx" props={{ id: 'help', label: 'about', dim: false, surface: e.surface, place: 'above', hint: 'describe the Sencha Claude Code Mod' } satisfies ButtonProps} />
           </Box>
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
-            <Client key="extjs-dependency-report" module="./components/button.tsx" props={{ id: 'extjs-dependency-report', label: '/extjs-dependency-report', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-dependency-report' Skill` } satisfies ButtonProps} />
-            <Client key="extjs-upgrade" module="./components/button.tsx" props={{ id: 'extjs-upgrade', label: '/extjs-upgrade', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-upgrade' Skill` } satisfies ButtonProps} />
-            <Client key="reext-migrate" module="./components/button.tsx" props={{ id: 'reext-migrate', label: '/reext-migrate', dim: false, surface: e.surface, place: 'above', hint: `run the 'reext-migrate' Skill` } satisfies ButtonProps} />
+            <Client key="design-artifact" module="./components/button.tsx" props={{ id: 'design-artifact', label: '/design-artifact', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact' Skill` } satisfies ButtonProps} />
             <Client key="extjs-create" module="./components/button.tsx" props={{ id: 'extjs-create', label: '/extjs-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-create' Skill` } satisfies ButtonProps} />
+            <Client key="extjs-publish" module="./components/button.tsx" props={{ id: 'extjs-publish', label: '/extjs-publish', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-publish' Skill` } satisfies ButtonProps} />
+            {/* <Client key="extjs-dependency-report" module="./components/button.tsx" props={{ id: 'extjs-dependency-report', label: '/extjs-dependency-report', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-dependency-report' Skill` } satisfies ButtonProps} /> */}
+            {/* <Client key="extjs-upgrade" module="./components/button.tsx" props={{ id: 'extjs-upgrade', label: '/extjs-upgrade', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-upgrade' Skill` } satisfies ButtonProps} /> */}
+            {/* <Client key="reext-migrate" module="./components/button.tsx" props={{ id: 'reext-migrate', label: '/reext-migrate', dim: false, surface: e.surface, place: 'above', hint: `run the 'reext-migrate' Skill` } satisfies ButtonProps} /> */}
           </Box>
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
-            <Client key="sencha" module="./components/button.tsx" props={{ id: 'sencha', label: 'show side pane', dim: false, surface: e.surface, place: 'above', hint: 'open the Sencha side pane' } satisfies ButtonProps} />
-            <Client key="delete-v8" module="./components/button.tsx" props={{ id: 'delete-v8', label: 'delete v8 folder', dim: false, surface: e.surface, place: 'above', hint: 'run rm -rf v8 in the session folder' } satisfies ButtonProps} />
-            <Client key="copy-band" module="./components/button.tsx" props={{ id: 'copy-band', label: 'copy context', dim: false, surface: e.surface, place: 'above', hint: 'copy the context usage line to the clipboard' } satisfies ButtonProps} />
-            <Client key="prompt" module="./components/button.tsx" props={{ id: 'prompt', label: 'prompt', dim: false, surface: e.surface, place: 'above', hint: "run the '/prompt' command" } satisfies ButtonProps} />
+            <Client key="sencha" module="./components/button.tsx" props={{ id: 'sencha', label: 'Steps', dim: false, surface: e.surface, place: 'above', hint: 'open the Sencha side pane' } satisfies ButtonProps} />
+            <Client key="open-files" module="./components/button.tsx" props={{ id: 'open-files', label: 'Files', dim: false, surface: e.surface, place: 'above', hint: 'show the file tree side pane' } satisfies ButtonProps} />
+            {/* <Client key="delete-v8" module="./components/button.tsx" props={{ id: 'delete-v8', label: 'delete v8 folder', dim: false, surface: e.surface, place: 'above', hint: 'run rm -rf v8 in the session folder' } satisfies ButtonProps} /> */}
+            {/* <Client key="copy-band" module="./components/button.tsx" props={{ id: 'copy-band', label: 'copy context', dim: false, surface: e.surface, place: 'above', hint: 'copy the context usage line to the clipboard' } satisfies ButtonProps} /> */}
+            {/* <Client key="prompt" module="./components/button.tsx" props={{ id: 'prompt', label: 'prompt', dim: false, surface: e.surface, place: 'above', hint: "run the '/prompt' command" } satisfies ButtonProps} /> */}
+            <Client key="toggle-santa" module="./components/button.tsx" props={{ id: 'toggle-santa', label: isSantaShown ? 'Hide Santa' : 'Show Santa', dim: false, surface: e.surface, place: 'above', hint: isSantaShown ? "hide Santa's sleigh on the backdrop" : "show Santa's sleigh on the backdrop" } satisfies ButtonProps} />
+            <Client key="toggle-snow" module="./components/button.tsx" props={{ id: 'toggle-snow', label: isSnowShown ? 'Hide Snow' : 'Show Snow', dim: false, surface: e.surface, place: 'above', hint: isSnowShown ? 'hide the falling snow on the backdrop' : 'show the falling snow on the backdrop' } satisfies ButtonProps} />
           </Box>
           <Box>
             <Box flexGrow={1}></Box>
