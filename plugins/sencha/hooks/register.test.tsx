@@ -14,6 +14,7 @@ const PNG_BASE64 =
 /** Mocks the host calls the Sencha plugin makes on start and draw. */
 function world(on: any) {
   const registered: string[] = []
+  const opened: string[] = []
   mock.env(on, {})
   const clock = mock.clock(on, { now: 1_800_000_000_000 })
   mock.store(on)
@@ -21,10 +22,14 @@ function world(on: any) {
     registered.push(e.name)
     return { value: undefined }
   })
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', (_$: any, e: any) => {
+    opened.push(e.id)
+    return { value: { isPlaced: true } }
+  })
   on('ui.close', () => ({ value: undefined }))
   on('ui.log', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'sencha-logo' } }))
   on('fs.read', ($: any, e: any) => {
     const path = String(e.path)
     if (path.endsWith('plugin.json')) return { value: '{"version":"0.0.13"}' }
@@ -36,15 +41,16 @@ function world(on: any) {
   on('session.cwd', () => ({ value: '/tmp' }))
   on('session.id', () => ({ value: 'test' }))
   on('session.surfaces', () => ({ value: ['desktop'] }))
-  return { clock, registered }
+  return { clock, registered, opened }
 }
 
 for (const surface of ['desktop', 'terminal'] as const) {
-  test(`session start registers the three commands and draws the start section (${surface})`, { timeoutMs: 20_000 }, async ($, on) => {
-    const { clock, registered } = world(on)
+  test(`session start registers commands, opens Sencha and draws the start section (${surface})`, { timeoutMs: 20_000 }, async ($, on) => {
+    const { clock, registered, opened } = world(on)
     await $.session.start({ cwd: '/tmp', surface, isInteractive: true })
     await clock.settle()
-    expect(registered, 'commands').toEqual(['sencha', 'callit', 'ask'])
+    expect(registered, 'commands').toEqual(['sencha', 'show-pane', 'callit', 'ask'])
+    expect(opened, 'Sencha side panel opens on startup').toEqual(['sencha'])
     const ui = await $.ui.mount({ plugin: 'sencha', surface, component: 'Pane', requestId: PANE, props })
     await clock.settle()
     expect(JSON.stringify(await ui.drawn()), 'start section drawn').toContain('session.start')

@@ -7,6 +7,10 @@ const PNG_BASE64 =
 const paneProps = (bodyColumns: number) =>
   ({ title: 'Sencha', isFocused: false, bodyColumns, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} }) as any
 
+type ToolCaller = { tool: { call: (input: Record<string, unknown>) => Promise<unknown> } }
+const callTool = ($: unknown, input: Record<string, unknown>) =>
+  ($ as ToolCaller).tool.call(input)
+
 function world(on: any) {
   mock.env(on, {})
   const clock = mock.clock(on, { now: 1_800_000_000_000 })
@@ -16,6 +20,7 @@ function world(on: any) {
   on('ui.close', () => ({ value: undefined }))
   on('ui.log', () => ({ value: undefined }))
   on('ui.status', () => ({ value: undefined }))
+  on('theme.set', () => ({ value: { isDrawn: true, requestId: 'sencha-logo' } }))
   on('fs.read', ($: any, e: any) => {
     const path = String(e.path)
     if (path.endsWith('plugin.json')) return { value: '{"version":"0.0.13"}' }
@@ -103,7 +108,7 @@ test('sencha tool call sections go yellow while running and green when done', { 
   await clock.settle()
   const drawn = () => ui.drawn({ in: 'expander' }).then(r => JSON.stringify(r))
 
-  const pending = $.tool.call({ tool: 'Bash', command: 'ls -la', tool_use_id: 'call1' })
+  const pending = callTool($, { tool: 'Bash', command: 'ls -la', tool_use_id: 'call1' })
   await clock.settle()
   const running = await drawn()
   expect(running).toContain('"color":"warning"')
@@ -134,7 +139,7 @@ test('sencha MCP tool call sections keep the pane valid (no undefined props)', {
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'sencha', surface: 'desktop', component: 'Pane', requestId: 'sencha', props: paneProps(98) })
   await clock.settle()
-  await $.tool.call({ tool: 'mcp__plugin_sencha_extjs-tools__sencha-app-build', cwd: '/tmp' })
+  await callTool($, { tool: 'mcp__plugin_sencha_extjs-tools__sencha-app-build', cwd: '/tmp' })
   await clock.settle()
   const expander = JSON.stringify(await ui.drawn({ in: 'expander' }))
   expect(expander).toContain('"color":"success"')

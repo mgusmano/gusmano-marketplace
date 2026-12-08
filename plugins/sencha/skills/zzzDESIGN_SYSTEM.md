@@ -1,6 +1,10 @@
-# Relay Design System: token usage
+# Sencha Design System: token usage
 
 Tokens are the single source of visual values. They live in [tokens.css](tokens.css). Components reference tokens with `var(--name)` and never contain raw values.
+
+## Create a Claude Code Design Artifact
+
+* Create a Claude Code Design Artifact with one artboard, Main.dc.html, at 1280×960 px, with expand set to "fill" so it's a fluid web page rather than a fixed frame. Use the Design type's artboard format: keep the support.js script tag in the head, use an <x-dc> root with a <helmet> style block, and include a classic-JS DCLogic component with one tweak prop.
 
 ## Files
 

@@ -5,15 +5,15 @@ description: Implements a design artifact for sales
 
 # Design Artifact for Sales Expert
 
-Use this skill to implement a design artifact
+Before building the this Claude Code design artifact, read the Claude Code design artifact `Sencha Design System` and apply its theme, visual, component, and accessibility rules throughout.
 
-Before building the artifact, read [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md) and [`../tokens.css`](../tokens.css) and apply its theme, visual, component, and accessibility rules throughout.
-
-# **Create a design artifact for sales
+# **Create a design artifact
 
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask for the name of the design artifact and store it in `<artifactName>` 
 
-* Create a Design canvas titled `<artifactName>` with one artboard, Main.dc.html, at 1280×960 px, with expand set to "fill" so it's a fluid web page rather than a fixed frame. Use the Design type's artboard format: keep the support.js script tag in the head, use an <x-dc> root with a <helmet> style block, and include a classic-JS DCLogic component with one tweak prop.
+* Create a Claude Code Design Artifact named `<artifactName>` with one artboard, Main.dc.html, at 1280×960 px, with expand set to "fill" so it's a fluid web page rather than a fixed frame. Use the Design type's artboard format: keep the support.js script tag in the head, use an <x-dc> root with a <helmet> style block, and include a classic-JS DCLogic component with one tweak prop.
+
+* always include a dark mode and light mode option, and use the tokens defined in this styleguide for all colors, spacing, radii, typography, borders, and transitions.
 
 * Content is placeholder data, labeled "Revenue operations · Example data". Use clearly generic values (for example, "$X.XM", "NN deals", "Rep name", "Region") or obviously sample figures, and don't add lorem ipsum or invented stats beyond what the layout needs.
 

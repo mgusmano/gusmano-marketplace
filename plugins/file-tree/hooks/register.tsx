@@ -34,8 +34,8 @@ const PATH_RE = /"(?:file_path|notebook_path)"\s*:\s*"((?:[^"\\]|\\.)*)"/
 
 const activity = atom({ plugin: 'file-tree', key: 'activity' } as const, [], { shape: 'activity-1' })
 const changed = atom({ plugin: 'file-tree', key: 'changed' } as const, [], { shape: 'paths-1' })
-// Folders the person has closed; every other folder is shown open.
-const closed = atom({ plugin: 'file-tree', key: 'closed' } as const, [], { shape: 'paths-1' })
+// These root folders start closed; every other folder is shown open.
+const closed = atom({ plugin: 'file-tree', key: 'closed' } as const, ['.claude', '.opencode', 'ext'], { shape: 'paths-2' })
 const rev = atom({ plugin: 'file-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
 const selected = atom({ plugin: 'file-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
 // Edited files the person has switched to show in full, rather than as a diff.
@@ -242,7 +242,7 @@ async function openPane($: EngineInterface) {
   const surfaces = await $.session.surfaces().catch(() => [])
   if (surfaces.length === 0) return false
   try {
-    await $.ui.open({ id: PANE, title: TITLE })
+    await $.ui.open({ id: PANE, title: TITLE, focus: true })
     return true
   } catch {
     return false

@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register, EngineInterface, RenderSurface, PaneOpenArgs, Args, Frozen, Next, UiLogOptions, UiLogSink } from 'claude-code'
+import type { Register, EngineInterface, RenderSurface, PaneOpenArgs, ThemeSetArgs, Args, Frozen, Next, UiLogOptions, UiLogSink } from 'claude-code'
 import {
   renderMessage, clearAll, appendLines, startProgress, progressCursor, progressFinished, relativeTo, PANE
 } from './helpers'
@@ -20,6 +20,11 @@ import {
 } from './helpers/sections'
 
 const spaces = 0
+const SENCHA_LOGO_SCENE = 'sencha-logo'
+const WATERMARK_LOGO_SVG = 'assets/extjs-logo.svg'
+// The 104×40 wordmark is 884×340, centered in the viewBox.
+const senchaLogoScene = (logo: string, isShown: boolean) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet"><g opacity="${isShown ? 0.7 : 0}" transform="translate(358 330) scale(8.5)">${logo}</g></svg>`
 
 export type Fill = number | null
 const percentAtom = atom({ plugin: 'sencha', key: 'percent' } as const, null)
@@ -84,9 +89,52 @@ const logList = async ($: EngineInterface, kind: 'tool' | 'command' | 'config' |
   for (const row of rows) $.ui.log(`${kind} ${JSON.stringify(row)}`)
 }
 
+const hasSurface = async ($: EngineInterface): Promise<boolean> => {
+  let surfaces: readonly RenderSurface[]
+  try {
+    surfaces = await $.session.surfaces()
+  } catch {
+    return false
+  }
+  return surfaces.length > 0
+}
+
+const openSenchaPane = async ($: EngineInterface): Promise<void> => {
+  if (!(await hasSurface($))) return
+
+  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha', columns: 320 }
+  try {
+    await $.ui.open(pane)
+  } catch {
+    // Keep prompt submission working if the pane cannot be placed.
+  }
+}
+
+const openFilesPane = async ($: EngineInterface): Promise<void> => {
+  if (!(await hasSurface($))) return
+
+  try {
+    await $.command.run({ command: 'file-tree', args: '' })
+  } catch {
+    // The file-tree plugin may not be installed in this session.
+  }
+}
+
+const openSidePanes = async ($: EngineInterface): Promise<void> => {
+  await openFilesPane($)
+  await openSenchaPane($)
+}
+
+const openWorkflowPanes = async ($: EngineInterface): Promise<void> => {
+  await openFilesPane($)
+  await addSection($, 'command.run', `command 'sencha' executed.`)
+  await openSenchaPane($)
+}
+
 export const register: Register = on => {
   let startedAt = 0
   let sessionCwd = ''
+  let activeTheme: ThemeSetArgs = {}
   // the session's id, read at session.start; shown in the pane and in the names of exported files
   let sessionId = ''
   // current date/time: epoch seconds, and a display string (same format as session.start uses)
@@ -96,6 +144,7 @@ export const register: Register = on => {
   // Santa's sleigh and the falling snow on the Christmas theme's backdrop; same state and defaults as the ReExt plugin (Santa starts hidden, snow starts shown)
   let isSantaShown = false
   let isSnowShown = true
+  let isLogoShown = true
 
   on('session.start', async ($, e, next) => {
     //$.ui.log(`session.start:e ${JSON.stringify(e)}`)
@@ -112,6 +161,16 @@ export const register: Register = on => {
     //await logList($, 'fs')
 
     await refresh($)
+    const previousGlass = activeTheme.backdrop && 'scene' in activeTheme.backdrop
+      ? activeTheme.backdrop.glass
+      : undefined
+    await $.theme.set({
+      ...activeTheme,
+      backdrop: {
+        scene: SENCHA_LOGO_SCENE,
+        ...(previousGlass === undefined ? {} : { glass: previousGlass }),
+      },
+    }).catch(err => doError($, err))
     sessionCwd = e.cwd
     sessionId = await $.session.id()
     setSessionTag(sessionId)
@@ -120,12 +179,20 @@ export const register: Register = on => {
     await $.command.register({ name: 'callit', description: 'call a tool' })
     await $.command.register({ name: 'ask', description: 'ask example' })
 
+    await openSidePanes($)
+
     await addSection($, 'session.start', `cwd: ${e.cwd}`)
     await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true)
     await addItemToLatestSection($, `cwd: ${e.cwd}`, '#c4b5fd', true)
     await addItemToLatestSection($, `sessionid: ${await $.session.id()}`, '#c4b5fd', true)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  // Keep the active palette and styles; Sencha replaces only the backdrop.
+  on('theme.set', async ($, e, next) => {
+    activeTheme = { ...e }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('agent.spawn', async ($, e, next) => {
     const res = await next(e)
@@ -179,6 +246,7 @@ export const register: Register = on => {
   on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('prompt.submit', async ($, e, next) => {
+    await openSidePanes($)
     await refresh($)
     await addSection($, 'prompt.submit', e.text)
     if (e.text === '/extjs-upgrade') {
@@ -313,8 +381,10 @@ export const register: Register = on => {
       // The server sends only the new lines, so a poll stays small however long the run is.
       const readProgress = async (since?: number): Promise<{ data: { name?: string }[]; next: number } | undefined> => {
         try {
-          const args: any = since === undefined ? { tool: testGlobalGetTool, name: testGlobalGetName } : { tool: testGlobalGetTool, name: testGlobalGetName, since }
-          const testGlobalGetResult: any = await $.tool.call(args)
+          const args: Record<string, unknown> = since === undefined
+            ? { tool: testGlobalGetTool, name: testGlobalGetName }
+            : { tool: testGlobalGetTool, name: testGlobalGetName, since }
+          const testGlobalGetResult: any = await $.tool.call(args as never)
           const text = testGlobalGetResult?.result?.[0]?.text
           if (typeof text !== 'string') {
             // show what came back, so a missing or odd response can be told apart from a parse error
@@ -372,6 +442,14 @@ export const register: Register = on => {
 
   // on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+    if (e.props.scene !== SENCHA_LOGO_SCENE) return next(e)
+    const { Svg } = $.ui.resolve(e)
+    const logo = (await $.fs.read(`${$.plugin.root}/${WATERMARK_LOGO_SVG}`))
+      .replace(/^\s*<\?xml[^>]*\?>\s*/, '')
+      .replace('fill="#072D40"', 'fill="#7DBA42"')
+    return <Svg source={senchaLogoScene(logo, isLogoShown)} alt="Sencha logo watermark" isInteractive />
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => renderCommandOutput($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('ui.render', { component: 'Pane' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -458,9 +536,17 @@ export const register: Register = on => {
 
 
   // AbovePrompt messages
+  on('ui.message', { element: 'design-system-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      await openWorkflowPanes($)
+      await $.command.run({ command: 'design-system-create', args: '' }).catch(err => doError($, err))
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('ui.message', { element: 'design-artifact-sales' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'design-artifact-sales', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -468,7 +554,7 @@ export const register: Register = on => {
 
   on('ui.message', { element: 'extjs-upgrade' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'extjs-upgrade', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -476,7 +562,7 @@ export const register: Register = on => {
 
   on('ui.message', { element: 'extjs-dependency-report' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'extjs-dependency-report', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -484,7 +570,7 @@ export const register: Register = on => {
 
   on('ui.message', { element: 'extjs-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'extjs-create', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -492,7 +578,7 @@ export const register: Register = on => {
 
   on('ui.message', { element: 'extjs-publish' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'extjs-publish', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -568,9 +654,17 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
+  on('ui.message', { element: 'toggle-logo' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      isLogoShown = !isLogoShown
+      $.ui.invalidate('ui.render')
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('ui.message', { element: 'reext-migrate' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
+      await openWorkflowPanes($)
       await $.command.run({ command: 'reext-migrate', args: '' }).catch(err => doError($, err))
     }
     return next(e)
@@ -608,7 +702,10 @@ export const register: Register = on => {
             <Client key="help" module="./components/button.tsx" props={{ id: 'help', label: 'about', dim: false, surface: e.surface, place: 'above', hint: 'describe the Sencha Claude Code Mod' } satisfies ButtonProps} />
           </Box>
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
+            <Client key="design-system-create" module="./components/button.tsx" props={{ id: 'design-system-create', label: '/design-system-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-system-create' Skill` } satisfies ButtonProps} />
             <Client key="design-artifact-sales" module="./components/button.tsx" props={{ id: 'design-artifact-sales', label: '/design-artifact-sales', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact-sales' Skill` } satisfies ButtonProps} />
+          </Box>
+          <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
             <Client key="extjs-create" module="./components/button.tsx" props={{ id: 'extjs-create', label: '/extjs-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-create' Skill` } satisfies ButtonProps} />
             <Client key="extjs-publish" module="./components/button.tsx" props={{ id: 'extjs-publish', label: '/extjs-publish', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-publish' Skill` } satisfies ButtonProps} />
             {/* <Client key="extjs-dependency-report" module="./components/button.tsx" props={{ id: 'extjs-dependency-report', label: '/extjs-dependency-report', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-dependency-report' Skill` } satisfies ButtonProps} /> */}
@@ -618,6 +715,7 @@ export const register: Register = on => {
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
             <Client key="sencha" module="./components/button.tsx" props={{ id: 'sencha', label: 'Steps', dim: false, surface: e.surface, place: 'above', hint: 'open the Sencha side pane' } satisfies ButtonProps} />
             <Client key="open-files" module="./components/button.tsx" props={{ id: 'open-files', label: 'Files', dim: false, surface: e.surface, place: 'above', hint: 'show the file tree side pane' } satisfies ButtonProps} />
+            <Client key="toggle-logo" module="./components/button.tsx" props={{ id: 'toggle-logo', label: isLogoShown ? 'Hide logo' : 'Show logo', dim: false, surface: e.surface, place: 'above', hint: isLogoShown ? 'hide the Sencha logo watermark' : 'show the Sencha logo watermark' } satisfies ButtonProps} />
             {/* <Client key="delete-v8" module="./components/button.tsx" props={{ id: 'delete-v8', label: 'delete v8 folder', dim: false, surface: e.surface, place: 'above', hint: 'run rm -rf v8 in the session folder' } satisfies ButtonProps} /> */}
             {/* <Client key="copy-band" module="./components/button.tsx" props={{ id: 'copy-band', label: 'copy context', dim: false, surface: e.surface, place: 'above', hint: 'copy the context usage line to the clipboard' } satisfies ButtonProps} /> */}
             {/* <Client key="prompt" module="./components/button.tsx" props={{ id: 'prompt', label: 'prompt', dim: false, surface: e.surface, place: 'above', hint: "run the '/prompt' command" } satisfies ButtonProps} /> */}
