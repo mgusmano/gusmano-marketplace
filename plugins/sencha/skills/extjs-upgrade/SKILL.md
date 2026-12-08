@@ -21,12 +21,13 @@ description: Determines Ext JS project details within a repository or workspace,
 
 ## Workflow Instructions
 
-1. **Determine There Is Exactly One Target Folder**
-   * List the top-level folders in `<rootPath>`, **excluding hidden folders** (names beginning with a dot, e.g. `.sencha`, `.git`, `.vscode`).
-   * **Precondition:** this skill interrogates **one and only one** project folder. 
-   * If there are zero folders, do not proceed — stop the entire skill immediately and report the outcome (no project folder / ambiguous — multiple candidates found).
-   * **if there is more than 1 folder**, then askAQuestion listing all folders and set the answer to `<sourceRoot>`
-   * **Otherwise, if exactly one folder exists**, the exactly one folder is set to `<sourceRoot>`
+1. **Determine the One Target Folder**
+    * **Precondition:** this skill interrogates **one and only one** project folder. 
+    * List the top-level folders in `<rootPath>`, **excluding hidden folders** (names beginning with a dot, e.g. `.sencha`, `.git`, `.vscode`).
+    * if there is more than 1 folder, then call the `AskUserQuestion` tool (not a plain-text prompt), list all folders as selectable options, and set the selected answer to `<sourceRoot>`.
+    * if there is 1 folder, then set `<sourceRoot>` to that folder.
+    * If there are zero folders, do not proceed — stop the entire skill immediately and report the outcome (no project folder / ambiguous — multiple candidates found).
+    * **Otherwise, if exactly one folder exists**, the exactly one folder is set to `<sourceRoot>`
 
 2. **Detect Which Project Type (`<projectType>`)**
     * Run Model Context Protocol tool `extjs-project-type`
@@ -38,7 +39,6 @@ description: Determines Ext JS project details within a repository or workspace,
         - `<sourceVersionShort>`
 
 3. **Branching Execution**
-
 
 #### If `<projectType>` = `senchaCmd` (is a Sencha Cmd application)
 * Only run this branch 1 time.
