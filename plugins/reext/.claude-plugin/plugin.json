@@ -1,6 +1,6 @@
 {
   "name": "reext",
-  "version": "0.0.99",
+  "version": "0.0.100",
   "description": "ReExt Claude Code Mod",
   "displayName": "ReExt",
   "types": "./types/index.d.ts",

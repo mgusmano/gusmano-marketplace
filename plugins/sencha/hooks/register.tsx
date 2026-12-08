@@ -458,10 +458,10 @@ export const register: Register = on => {
 
 
   // AbovePrompt messages
-  on('ui.message', { element: 'design-artifact' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  on('ui.message', { element: 'design-artifact-sales' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
       await commandSencha($).catch(err => doError($, err))
-      await $.command.run({ command: 'design-artifact', args: '' }).catch(err => doError($, err))
+      await $.command.run({ command: 'design-artifact-sales', args: '' }).catch(err => doError($, err))
     }
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -608,7 +608,7 @@ export const register: Register = on => {
             <Client key="help" module="./components/button.tsx" props={{ id: 'help', label: 'about', dim: false, surface: e.surface, place: 'above', hint: 'describe the Sencha Claude Code Mod' } satisfies ButtonProps} />
           </Box>
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
-            <Client key="design-artifact" module="./components/button.tsx" props={{ id: 'design-artifact', label: '/design-artifact', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact' Skill` } satisfies ButtonProps} />
+            <Client key="design-artifact-sales" module="./components/button.tsx" props={{ id: 'design-artifact-sales', label: '/design-artifact-sales', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact-sales' Skill` } satisfies ButtonProps} />
             <Client key="extjs-create" module="./components/button.tsx" props={{ id: 'extjs-create', label: '/extjs-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-create' Skill` } satisfies ButtonProps} />
             <Client key="extjs-publish" module="./components/button.tsx" props={{ id: 'extjs-publish', label: '/extjs-publish', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-publish' Skill` } satisfies ButtonProps} />
             {/* <Client key="extjs-dependency-report" module="./components/button.tsx" props={{ id: 'extjs-dependency-report', label: '/extjs-dependency-report', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-dependency-report' Skill` } satisfies ButtonProps} /> */}
