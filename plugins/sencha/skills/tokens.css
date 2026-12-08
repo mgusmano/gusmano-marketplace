@@ -1,0 +1,116 @@
+/* ==========================================================
+   Relay Design System · Tokens
+   Source: extracted from design-system-styleguide.html.
+   Light values live on bare :root. Dark values are applied by
+   the prefers-color-scheme block (unless the page forces light)
+   and by [data-theme="dark"]. See DESIGN_SYSTEM.md.
+   ========================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Color: light */
+  --bg-canvas: #F5F6F8;
+  --surface-primary: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --surface-subtle: #F0F2F5;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-tertiary: #5B6678;
+  --border-subtle: #E3E7ED;
+  --border-strong: #C5CCD6;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-fg: #FFFFFF;
+  --accent-soft: #E8EFFD;
+  --focus-ring: #2563EB;
+  --success: #15803D;
+  --success-soft: #E6F5EC;
+  --warning: #A16207;
+  --warning-soft: #FDF5DC;
+  --danger: #B91C1C;
+  --danger-hover: #991B1B;
+  --danger-soft: #FDECEC;
+  --on-danger: #FFFFFF;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+
+  /* Type */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --fs-display: 32px;  --lh-display: 40px; --ls-display: -0.025em;
+  --fs-title: 24px;    --lh-title: 32px;   --ls-title: -0.02em;
+  --fs-heading: 18px;  --lh-heading: 26px; --ls-heading: -0.01em;
+  --fs-body: 14px;     --lh-body: 22px;    --ls-body: 0;
+  --fs-small: 13px;    --lh-small: 20px;
+  --fs-caption: 12px;  --lh-caption: 16px; --ls-caption: 0.02em;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px;
+  --space-12: 48px; --space-14: 56px; --space-16: 64px;
+
+  /* Radius, border, motion */
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-pill: 9999px;
+  --border-width: 1px;
+  --dur-fast: 120ms; --dur-base: 180ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-canvas: #0A0E15;
+    --surface-primary: #0F1520;
+    --surface-elevated: #151D2B;
+    --surface-subtle: #121A26;
+    --text-primary: #F1F5F9;
+    --text-secondary: #B4BFCE;
+    --text-tertiary: #8C99AD;
+    --border-subtle: #1F2A3B;
+    --border-strong: #33405A;
+    --accent: #60A5FA;
+    --accent-hover: #93C5FD;
+    --accent-fg: #0A0E15;
+    --accent-soft: #14233D;
+    --focus-ring: #60A5FA;
+    --success: #4ADE80;
+    --success-soft: #11281B;
+    --warning: #FBBF24;
+    --warning-soft: #2A200C;
+    --danger: #F87171;
+    --danger-hover: #FCA5A5;
+    --danger-soft: #2E1414;
+    --on-danger: #0A0E15;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg-canvas: #0A0E15;
+  --surface-primary: #0F1520;
+  --surface-elevated: #151D2B;
+  --surface-subtle: #121A26;
+  --text-primary: #F1F5F9;
+  --text-secondary: #B4BFCE;
+  --text-tertiary: #8C99AD;
+  --border-subtle: #1F2A3B;
+  --border-strong: #33405A;
+  --accent: #60A5FA;
+  --accent-hover: #93C5FD;
+  --accent-fg: #0A0E15;
+  --accent-soft: #14233D;
+  --focus-ring: #60A5FA;
+  --success: #4ADE80;
+  --success-soft: #11281B;
+  --warning: #FBBF24;
+  --warning-soft: #2A200C;
+  --danger: #F87171;
+  --danger-hover: #FCA5A5;
+  --danger-soft: #2E1414;
+  --on-danger: #0A0E15;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}

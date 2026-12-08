@@ -7,7 +7,7 @@ description: Implements a design artifact for sales
 
 Use this skill to implement a design artifact
 
-Before building the artifact, read [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md) and apply its theme, visual, component, and accessibility rules throughout.
+Before building the artifact, read [`../DESIGN_SYSTEM.md`](../DESIGN_SYSTEM.md) and [`../tokens.css`](../tokens.css) and apply its theme, visual, component, and accessibility rules throughout.
 
 # **Create a design artifact for sales
 

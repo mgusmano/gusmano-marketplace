@@ -1,42 +1,62 @@
-# Shared Design System
+# Relay Design System: token usage
 
-Apply these visual and interaction rules consistently across UI artifacts that use this shared system. Scope theme variables to each artifact's root element; use `.sales` for the sales dashboard.
+Tokens are the single source of visual values. They live in [tokens.css](tokens.css). Components reference tokens with `var(--name)` and never contain raw values.
 
-## Theme
+## Files
 
-- Use a light theme by default and support an explicit dark theme. For automatic dark mode, add a `@media (prefers-color-scheme: dark)` override guarded by `:not([data-theme="light"])`, along with an explicit `[data-theme="dark"]` override.
-- Put theme selection on the artifact root as `data-theme`. In the sales dashboard, expose this through a `theme` prop with enum `"" | "light" | "dark"`, default `"light"`, in the `"Appearance"` section.
-- Define the color variables on the artifact root (for example, `.sales` in the sales dashboard).
+- `tokens.css`: all custom properties. Light values on `:root`, dark values in two dark blocks.
+- `design-system-styleguide.html`: the styleguide. It carries its own copy of the same token blocks so it works as a single file. If you change a token in `tokens.css`, make the same change in the HTML.
 
-## Color palette
+## Token groups
 
-| Token | Light | Dark |
-|---|---|---|
-| Canvas | `#F5F6F8` | `#0A0E15` |
-| Surface | `#FFFFFF` | `#0F1520` |
-| Elevated surface | — | `#151D2B` |
-| Subtle surface | `#F0F2F5` | `#121A26` |
-| Primary text | `#0F172A` | `#F1F5F9` |
-| Secondary text | `#475569` | `#B4BFCE` |
-| Tertiary text | `#5B6678` | `#8C99AD` |
-| Borders (subtle / strong) | `#E3E7ED` / `#C5CCD6` | `#1F2A3B` / `#33405A` |
-| Accent (soft) | `#2563EB` (`#E8EFFD`) | `#60A5FA` (`#14233D`) |
-| Success (soft) | `#15803D` (`#E6F5EC`) | `#4ADE80` (`#11281B`) |
-| Warning (soft) | `#A16207` (`#FDF5DC`) | `#FBBF24` (`#2A200C`) |
-| Danger (soft) | `#B91C1C` (`#FDECEC`) | `#F87171` (`#2E1414`) |
+| Group | Prefix | Theme-aware | Where defined |
+| --- | --- | --- | --- |
+| Backgrounds and surfaces | `--bg-*`, `--surface-*` | Yes | `:root`, dark blocks |
+| Text | `--text-*` | Yes | `:root`, dark blocks |
+| Borders | `--border-*` | Yes | `:root`, dark blocks |
+| Accent and focus | `--accent*`, `--focus-ring`, `--on-*` | Yes | `:root`, dark blocks |
+| Status | `--success*`, `--warning*`, `--danger*` | Yes | `:root`, dark blocks |
+| Shadows | `--shadow-*` | Yes | `:root`, dark blocks |
+| Typography | `--font-*`, `--fs-*`, `--lh-*`, `--ls-*` | No | `:root` only |
+| Spacing | `--space-*` | No | `:root` only |
+| Radius | `--radius-*`, `--border-width` | No | `:root` only |
+| Motion | `--dur-*`, `--ease-*` | No | `:root` only |
 
-## Typography and components
+## Rules
 
-- Use the system UI stack: `-apple-system, Segoe UI, Roboto, sans-serif`.
-- Set body text to 14px with 22px line height.
-- Use a monospace stack with tabular numerals for numbers.
-- Style captions at 12px, uppercase, with `0.02em` letter spacing.
-- Cards use a 12px radius, 1px border, and 20px padding.
-- Use 24px 32px 32px page padding.
-- Status pills use a 6px dot, 9999px radius, and the matching soft status background.
+1. **Use tokens for every value.** Colors, spacing, radii, font sizes, shadows, and durations come from `var(--…)`. Do not write hex, `rgb()`, or pixel values for these inside component rules.
+2. **Pair surfaces with their text.** Use `--text-primary` on `--surface-primary` or `--bg-canvas`. Use `--text-secondary` or `--text-tertiary` only on surfaces listed in the contrast table in the styleguide.
+3. **Use status tokens for meaning only.** `--success`, `--warning`, and `--danger` signal state. Never use them as decoration. Pair each with a text label or icon so meaning survives grayscale.
+4. **Reserve the accent.** `--accent` marks primary actions, selection, and links. Keep most of the canvas neutral.
+5. **Use `*-soft` tokens as fills behind status text.** Example: `--danger-soft` background with `--danger` text.
+6. **Use `--focus-ring` for focus only.** Keyboard focus uses a 2px outline in `--focus-ring` with a 2px offset. Do not use it for hover.
+7. **Do not hardcode theme values inside a dark block.** Dark blocks only redefine the color and shadow tokens listed above. Components never reference a dark-only literal.
+8. **Keep spacing on the scale.** Use `--space-1` to `--space-16`. Do not introduce values between steps.
+9. **Use the radius scale.** `--radius-sm` for inputs, `--radius-md` for buttons and alerts, `--radius-lg` for cards and tables, `--radius-pill` for badges and switches.
+10. **Respect reduced motion.** Motion uses `--dur-fast`, `--dur-base`, and `--ease-standard`. Under `prefers-reduced-motion: reduce`, shorten or remove animation and transitions.
 
-## Accessibility and responsive behavior
+## Theming
 
-- Maintain at least 4.5:1 text contrast.
-- Never communicate status through color alone; retain readable status labels in pills.
-- Support phone-width layouts without horizontal page scrolling: stack grids and keep any wide table scrolling within its own container.
+Theme selection has three states:
+
+- **System (default):** no `data-theme` attribute. The `prefers-color-scheme: dark` block applies unless `data-theme="light"` is set.
+- **Light:** `data-theme="light"` on `<html>`. Bare `:root` values apply.
+- **Dark:** `data-theme="dark"` on `<html>`. The `[data-theme="dark"]` block applies.
+
+The dark block must match the `prefers-color-scheme` block exactly. Keep both in sync when you change a dark value.
+
+## Adding or changing a token
+
+1. Add the light value to the `:root` block in `tokens.css`.
+2. If the token is theme-aware, add the dark value to both dark blocks.
+3. Use the existing naming pattern: `--{group}-{role}` for colors, `--{group}-{step}` for scales.
+4. Check text and surface pairs against WCAG AA (4.5:1 for text, 3:1 for UI borders and focus rings).
+5. Update the styleguide HTML and any component that should use the new token.
+
+## Contrast requirements
+
+| Use | Minimum ratio |
+| --- | --- |
+| Body and small text | 4.5:1 |
+| Large text (18px or 14px bold and up) | 3:1 |
+| Borders, focus rings, and other UI parts | 3:1 |
