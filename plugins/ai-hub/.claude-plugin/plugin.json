@@ -1,0 +1,16 @@
+{
+  "name": "ai-hub",
+  "version": "0.0.1",
+  "description": "Sencha AI Hub prompt-area skill launcher",
+  "displayName": "Sencha AI Hub",
+  "license": "MIT",
+  "author": {
+    "name": "Marc Gusmano",
+    "email": "mgusmano@yahoo.com",
+    "url": "https://github.com/gusmano-marketplace"
+  },
+  "homepage": "https://github.com/gusmano-marketplace",
+  "repository": "https://github.com/gusmano-marketplace",
+  "documentationUrl": "https://github.com/gusmano-marketplace",
+  "supportUrl": "https://github.com/gusmano-marketplace"
+}

@@ -22,9 +22,14 @@ import {
 const spaces = 0
 const SENCHA_LOGO_SCENE = 'sencha-logo'
 const WATERMARK_LOGO_SVG = 'assets/extjs-logo.svg'
+const SENCHA_BACKDROP: NonNullable<ThemeSetArgs['backdrop']> = {
+  scene: SENCHA_LOGO_SCENE,
+  glass: { blur: 0, tint: '#000000', opacity: 0 },
+}
+const WATERMARK_OPACITY = 0.12
 // The 104×40 wordmark is 884×340, centered in the viewBox.
 const senchaLogoScene = (logo: string, isShown: boolean) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet"><g opacity="${isShown ? 0.7 : 0}" transform="translate(358 330) scale(8.5)">${logo}</g></svg>`
+  `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet" pointer-events="none"><g opacity="${isShown ? WATERMARK_OPACITY : 0}" transform="translate(358 330) scale(8.5)">${logo}</g></svg>`
 
 export type Fill = number | null
 const percentAtom = atom({ plugin: 'sencha', key: 'percent' } as const, null)
@@ -161,15 +166,9 @@ export const register: Register = on => {
     //await logList($, 'fs')
 
     await refresh($)
-    const previousGlass = activeTheme.backdrop && 'scene' in activeTheme.backdrop
-      ? activeTheme.backdrop.glass
-      : undefined
     await $.theme.set({
       ...activeTheme,
-      backdrop: {
-        scene: SENCHA_LOGO_SCENE,
-        ...(previousGlass === undefined ? {} : { glass: previousGlass }),
-      },
+      backdrop: SENCHA_BACKDROP,
     }).catch(err => doError($, err))
     sessionCwd = e.cwd
     sessionId = await $.session.id()
@@ -191,7 +190,7 @@ export const register: Register = on => {
   // Keep the active palette and styles; Sencha replaces only the backdrop.
   on('theme.set', async ($, e, next) => {
     activeTheme = { ...e }
-    return next(e)
+    return next({ ...e, backdrop: SENCHA_BACKDROP })
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('agent.spawn', async ($, e, next) => {
@@ -447,8 +446,10 @@ export const register: Register = on => {
     const { Svg } = $.ui.resolve(e)
     const logo = (await $.fs.read(`${$.plugin.root}/${WATERMARK_LOGO_SVG}`))
       .replace(/^\s*<\?xml[^>]*\?>\s*/, '')
+      .replace(/^\s*<svg\b[^>]*>/, '')
+      .replace(/<\/svg>\s*$/, '')
       .replace('fill="#072D40"', 'fill="#7DBA42"')
-    return <Svg source={senchaLogoScene(logo, isLogoShown)} alt="Sencha logo watermark" isInteractive />
+    return <Svg source={senchaLogoScene(logo, isLogoShown)} alt="Sencha logo watermark" />
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => renderCommandOutput($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -548,6 +549,14 @@ export const register: Register = on => {
     if ((e.data as { press?: boolean }).press === true) {
       await openWorkflowPanes($)
       await $.command.run({ command: 'design-artifact-sales', args: '' }).catch(err => doError($, err))
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('ui.message', { element: 'design-artifact-leads' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+    if ((e.data as { press?: boolean }).press === true) {
+      await openWorkflowPanes($)
+      await $.command.run({ command: 'design-artifact-leads', args: '' }).catch(err => doError($, err))
     }
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -691,8 +700,8 @@ export const register: Register = on => {
       }
       const { Svg, Image } = ui as { Svg?: any; Image?: any }
       const header = e.surface === 'desktop'
-        ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha" version={await versionString($)} />
-        : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha" version={await versionString($)} />
+        ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
+        : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
 
       return (
         <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom} >
@@ -704,6 +713,7 @@ export const register: Register = on => {
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
             <Client key="design-system-create" module="./components/button.tsx" props={{ id: 'design-system-create', label: '/design-system-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-system-create' Skill` } satisfies ButtonProps} />
             <Client key="design-artifact-sales" module="./components/button.tsx" props={{ id: 'design-artifact-sales', label: '/design-artifact-sales', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact-sales' Skill` } satisfies ButtonProps} />
+            <Client key="design-artifact-leads" module="./components/button.tsx" props={{ id: 'design-artifact-leads', label: '/design-artifact-leads', dim: false, surface: e.surface, place: 'above', hint: `run the 'design-artifact-leads' Skill` } satisfies ButtonProps} />
           </Box>
           <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
             <Client key="extjs-create" module="./components/button.tsx" props={{ id: 'extjs-create', label: '/extjs-create', dim: false, surface: e.surface, place: 'above', hint: `run the 'extjs-create' Skill` } satisfies ButtonProps} />

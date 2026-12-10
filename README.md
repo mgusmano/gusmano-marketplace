@@ -33,6 +33,15 @@ claude plugin update sencha@gusmano-marketplace
 
 Now you can run "/sencha" inside claude code to open the Sencha Pane
 
+## Install Sencha AI Hub
+
+```sh
+claude plugin marketplace add mgusmano/gusmano-marketplace
+claude plugin install ai-hub@gusmano-marketplace
+```
+
+AI Hub adds a **Design Artifact Leads** button above the prompt. That button runs the `design-artifact-leads` skill, which is currently provided by the Sencha plugin; install `sencha@gusmano-marketplace` as well to use it.
+
 
 ## Updating the sencha-extjs plugin
 

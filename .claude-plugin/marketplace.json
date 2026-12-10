@@ -24,6 +24,11 @@
       "name": "reext",
       "source": "./plugins/reext",   
       "description": "A plugin that allows you to create a new Sencha ReExt Application"
+    },
+    {
+      "name": "ai-hub",
+      "source": "./plugins/ai-hub",
+      "description": "Sencha AI Hub adds prompt-area buttons for launching skills"
     }
   ]
 }

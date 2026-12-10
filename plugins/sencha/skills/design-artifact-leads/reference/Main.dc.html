@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leads</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#F4F5F7;font-family:Inter,system-ui,sans-serif;color:#14181F}
+a{color:#1F4FD1}a:hover{color:#163A9C}
+*{box-sizing:border-box}
+.lead-grid-scroll thead th{position:sticky;top:0;background:#F8F9FB;z-index:1;box-shadow:inset 0 -1px 0 #E3E6EB}
+.nl-spin{width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#FFFFFF;border-radius:50%;animation:nlspin .7s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes nlspin{to{transform:rotate(360deg)}}
+</style>
+</helmet>
+<div style="background: #F4F5F7; min-height: 100vh; font-family: Inter, system-ui, sans-serif; color: #14181F">
+<div style="max-width: 1280px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+
+<!-- Header / toolbar -->
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+  <div style="display: flex; align-items: center; gap: 14px; min-width: 0">
+    <svg role="img" aria-label="Fieldline logo" width="200" height="52" viewBox="0 0 200 52" style="flex: none; display: block"><text x="0" y="32" fill="#3D67C4" font-family="'Space Grotesk', Inter, sans-serif" font-size="31" font-weight="700" font-style="italic" letter-spacing="-0.6">Fieldline</text><path d="M2 43 q9 -5 18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0" fill="none" stroke="#8FA9E0" stroke-width="2" stroke-linecap="round"/><path d="M2 48 q9 -4 18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0 t18 0" fill="none" stroke="#8FA9E0" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/><circle cx="170" cy="43" r="4.5" fill="#F08A3E"/></svg>
+    <div style="min-width: 0">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 600; letter-spacing: -0.01em">Leads</h1>
+        <span style="font-size: 12px; font-weight: 600; color: #7A3A00; background: #FFF3D6; border: 1px solid #F1D48A; padding: 3px 8px; border-radius: 999px">Example data — fictional leads</span>
+      </div>
+      <p style="margin: 4px 0 0; font-size: 14px; color: #5A6270">Tuesday, December 1, 2026 · Jordan Lee, Account Executive · Fieldline (sample company)</p>
+    </div>
+  </div>
+</header>
+
+<!-- NL query (from Portfolio Insights) -->
+<section aria-label="Ask the grid" style="background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+<form onSubmit="{{run}}" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch">
+<label for="nlq" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask a question about your leads</label>
+<div style="flex: 999 1 420px; min-width: 0; display: flex; align-items: center; gap: 10px; border: 1.5px solid {{accent}}; border-radius: 10px; padding: 0 14px; background: #FBFBFD">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5A3FC0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>
+<input id="nlq" type="text" value="{{query}}" onChange="{{onQuery}}" placeholder="Ask in plain English — e.g. Hot leads in logistics" style="flex: 1; min-width: 0; min-height: 48px; border: 0; outline: none; background: transparent; font-size: 16px; color: #14181F">
+</div>
+<button type="submit" aria-busy="{{runBusy}}" style="{{runStyle}}"><span aria-hidden="true" class="nl-spin" style="{{spinStyle}}"></span>{{runLabel}}</button>
+</form>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<span style="font-size: 12px; color: #4A5361; font-weight: 600; margin-right: 4px">Try</span>
+<sc-for list="{{examples}}" as="ex" hint-placeholder-count="4">
+<button type="button" onClick="{{ex.pick}}" style="min-height: 34px; padding: 0 12px; border: 1px solid #D8DCE3; border-radius: 999px; background: #F6F7F9; color: #283040; font-size: 13px; cursor: pointer">{{ex.label}}</button>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; border-top: 1px dashed #E2E5EA">
+<span style="font-size: 12px; color: #4A5361; font-weight: 600; margin-right: 4px">Interpreted as</span>
+<sc-for list="{{tags}}" as="t" hint-placeholder-count="2">
+<span style="font-size: 12px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; color: #173A99; background: #E8EEFC; padding: 4px 10px; border-radius: 6px">{{t}}</span>
+</sc-for>
+<span style="margin-left: auto; font-size: 13px; color: #4A5361">{{matchSummary}}</span>
+</div>
+</section>
+
+<!-- KPI cards (dataview) -->
+<section aria-label="Key metrics" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+  <sc-for list="{{kpis}}" as="k" hint-placeholder-count="5">
+    <div style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 500; color: #5A6270">{{k.label}}</div>
+      <div style="display: flex; align-items: baseline; gap: 8px">
+        <div style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">{{k.value}}</div>
+        <div style="{{k.deltaStyle}}">{{k.delta}}</div>
+      </div>
+      <div style="font-size: 12px; color: #5A6270">{{k.sub}}</div>
+    </div>
+  </sc-for>
+</section>
+
+<!-- Prioritized lead grid -->
+<section aria-labelledby="grid-title" style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; overflow: hidden">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #E3E6EB">
+    <div>
+      <h2 id="grid-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Prioritized leads</h2>
+      <p style="margin: 2px 0 0; font-size: 13px; color: #5A6270">Ranked by AI lead score (fit + intent + engagement + recency). Select a lead to see its score breakdown and draft.</p>
+    </div>
+    <div role="group" aria-label="Filter by band" style="display: flex; gap: 6px; flex-wrap: wrap">
+      <sc-for list="{{bandFilters}}" as="f" hint-placeholder-count="4">
+        <button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+  <div class="lead-grid-scroll" style="overflow-x: auto; overflow-y: auto; height: 360px">
+    <table style="width: 100%; min-width: 1120px; border-collapse: collapse; font-size: 14px">
+      <thead>
+        <tr style="background: #F8F9FB; text-align: left; color: #5A6270; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em">
+          <th scope="col" style="padding: 10px 12px 10px 20px; font-weight: 600; width: 44px">#</th>
+          <th scope="col" style="padding: 10px 12px; font-weight: 600; width: 230px">Lead</th>
+          <th scope="col" style="padding: 10px 12px; font-weight: 600; width: 150px">Score</th>
+          <th scope="col" style="padding: 10px 12px; font-weight: 600">Why this score</th>
+          <th scope="col" style="padding: 10px 12px; font-weight: 600; width: 250px">Next best action</th>
+          <th scope="col" style="padding: 10px 12px; font-weight: 600; width: 110px">Stage</th>
+          <th scope="col" style="padding: 10px 20px 10px 12px; font-weight: 600; width: 120px">Last touch</th>
+        </tr>
+      </thead>
+      <tbody>
+        <sc-for list="{{leads}}" as="lead" hint-placeholder-count="8">
+          <tr style="{{lead.rowStyle}}">
+            <td style="padding: 12px 12px 12px 20px; color: #5A6270; font-variant-numeric: tabular-nums; vertical-align: top">{{lead.rank}}</td>
+            <td style="padding: 12px; vertical-align: top">
+              <button type="button" onClick="{{lead.pick}}" aria-pressed="{{lead.selected}}" style="all: unset; cursor: pointer; display: block; min-height: 44px">
+                <span style="display: block; font-weight: 600; color: #14181F">{{lead.name}}</span>
+                <span style="display: block; font-size: 13px; color: #5A6270">{{lead.title}}</span>
+                <span style="display: block; font-size: 13px; color: #5A6270">{{lead.company}}</span>
+              </button>
+            </td>
+            <td style="padding: 12px; vertical-align: top">
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span style="{{lead.pillStyle}}">{{lead.score}}</span>
+                <span style="font-size: 12px; font-weight: 600; color: #3E4652">{{lead.band}}</span>
+              </div>
+              <div aria-hidden="true" style="margin-top: 8px; height: 6px; border-radius: 3px; background: #EEF0F3; overflow: hidden">
+                <div style="{{lead.barStyle}}"></div>
+              </div>
+            </td>
+            <td style="padding: 12px; vertical-align: top">
+              <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                <sc-for list="{{lead.reasons}}" as="r" hint-placeholder-count="3">
+                  <span style="font-size: 12px; color: #3E4652; background: #F1F3F6; border-radius: 6px; padding: 3px 8px">{{r.t}}</span>
+                </sc-for>
+              </div>
+            </td>
+            <td style="padding: 12px; vertical-align: top">
+              <div style="display: flex; align-items: center; gap: 6px">
+                <span style="{{lead.nbaKindStyle}}">{{lead.nba.kind}}</span>
+                <span style="font-size: 12px; color: #5A6270">{{lead.nba.due}}</span>
+              </div>
+              <div style="{{lead.nbaLabelStyle}}">{{lead.nbaLabel}}</div>
+            </td>
+            <td style="padding: 12px; vertical-align: top; color: #3E4652">{{lead.stage}}</td>
+            <td style="padding: 12px 20px 12px 12px; vertical-align: top; font-size: 13px; color: #5A6270">{{lead.lastTouch}}</td>
+          </tr>
+        </sc-for>
+      </tbody>
+    </table>
+  </div>
+  <div style="padding: 10px 20px; border-top: 1px solid #E3E6EB; font-size: 12px; color: #5A6270; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px">
+    <span>Showing {{shownCount}} of {{totalCount}} sample leads · 142 in your queue · Example data</span>
+    <span>Scores refresh every 15 min from CRM, web and email activity</span>
+  </div>
+</section>
+
+<!-- Middle row: composer form + score explanation / next best action -->
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+
+  <!-- Outreach composer (form) -->
+  <section aria-labelledby="composer-title" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #E3E6EB">
+      <div>
+        <h2 id="composer-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Outreach composer</h2>
+        <p style="margin: 2px 0 0; font-size: 13px; color: #5A6270">Draft for {{sel.name}} · {{sel.company}}</p>
+      </div>
+      <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #3B2A8F; background: #EFEBFF; padding: 4px 10px; border-radius: 999px">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"></path><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"></path></svg>
+        AI-drafted · review before sending
+      </span>
+    </div>
+    <form style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">To
+          <input type="email" readOnly="{{ true }}" value="{{sel.email}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #F8F9FB">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">From
+          <input type="email" readOnly="{{ true }}" value="jordan.lee@fieldline.example" style="height: 44px; padding: 0 12px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #F8F9FB">
+        </label>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Subject
+        <input type="text" value="{{draft.subject}}" onChange="{{onSubject}}" style="height: 44px; padding: 0 12px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #FFFFFF">
+      </label>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Tone
+          <select value="{{tone}}" onChange="{{onTone}}" style="height: 44px; padding: 0 10px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #FFFFFF">
+            <option value="consultative">Consultative</option>
+            <option value="direct">Direct</option>
+            <option value="friendly">Friendly</option>
+          </select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Goal
+          <select value="{{sel.goal}}" onChange="{{noop}}" style="height: 44px; padding: 0 10px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #FFFFFF">
+            <option value="meeting">Book a meeting</option>
+            <option value="nurture">Share content</option>
+            <option value="referral">Get a referral</option>
+            <option value="close">Close the loop</option>
+          </select>
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Sequence step
+          <select value="2" onChange="{{noop}}" style="height: 44px; padding: 0 10px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F; background: #FFFFFF">
+            <option value="1">Step 1 · Intro</option>
+            <option value="2">Step 2 · Follow-up</option>
+            <option value="3">Step 3 · Breakup</option>
+          </select>
+        </label>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-size: 13px; font-weight: 500; color: #3E4652">Signals the draft uses</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{sel.reasons}}" as="r" hint-placeholder-count="3">
+            <span style="font-size: 12px; font-weight: 500; color: #3B2A8F; background: #F3F0FF; border: 1px solid #DCD3FF; border-radius: 6px; padding: 4px 8px">{{r.t}}</span>
+          </sc-for>
+        </div>
+      </div>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Message
+        <textarea rows="9"value="{{draft.body}}" onChange="{{onBody}}" style="padding: 12px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; line-height: 1.55; color: #14181F; background: #FFFFFF; resize: vertical"></textarea>
+      </label>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; align-items: end">
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">Send on
+          <input type="date" value="{{sel.sendDate}}" onChange="{{noop}}" style="height: 44px; padding: 0 10px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F">
+        </label>
+        <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 500; color: #3E4652">At (recipient's time)
+          <input type="time" value="{{sel.sendTime}}" onChange="{{noop}}" style="height: 44px; padding: 0 10px; border: 1px solid #D9DDE3; border-radius: 8px; font: inherit; font-size: 14px; color: #14181F">
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; color: #14181F">
+          <input type="checkbox" checked="{{followUp}}" onChange="{{onFollowUp}}" style="width: 18px; height: 18px; accent-color: {{accent}}">
+          Add follow-up task in 3 days
+        </label>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-top: 4px; border-top: 1px solid #EEF0F3">
+        <span style="font-size: 12px; color: #5A6270; padding-top: 12px">Best send window for this lead: {{sel.window}} (based on past opens)</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px">
+          <button type="button" onClick="{{onRegenerate}}" style="height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9DDE3; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500; color: #14181F; cursor: pointer">Regenerate draft</button>
+          <button type="button" style="height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9DDE3; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500; color: #14181F; cursor: pointer">Save to CRM</button>
+          <button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: 0; background: {{accent}}; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Schedule send</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- Score explanation + next best action -->
+  <div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+    <section aria-labelledby="why-title" style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+        <div>
+          <h2 id="why-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Why {{sel.first}} scores {{sel.score}}</h2>
+          <p style="margin: 2px 0 0; font-size: 13px; color: #5A6270">{{sel.title}}, {{sel.company}} · {{sel.industry}}</p>
+        </div>
+        <span style="{{sel.bigPillStyle}}">{{sel.score}}</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 14px">
+        <sc-for list="{{sel.factors}}" as="f" hint-placeholder-count="4">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; font-size: 14px">
+              <span style="font-weight: 600">{{f.label}}</span>
+              <span style="font-variant-numeric: tabular-nums; color: #3E4652">{{f.pts}} / {{f.max}}</span>
+            </div>
+            <div aria-hidden="true" style="height: 8px; border-radius: 4px; background: #EEF0F3; overflow: hidden">
+              <div style="{{f.barStyle}}"></div>
+            </div>
+            <div style="font-size: 13px; color: #5A6270; line-height: 1.45">{{f.note}}</div>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 0; font-size: 12px; color: #5A6270; background: #F8F9FB; border-radius: 8px; padding: 10px 12px; line-height: 1.5">Model: gradient-boosted scoring on 18 months of closed-won/lost deals. Weights shown are this lead's contributions. Example data.</p>
+    </section>
+
+    <section aria-labelledby="nba-title" style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px">
+        <h2 id="nba-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Next best action</h2>
+        <span style="{{sel.nbaKindStyle}}">{{sel.nba.kind}}</span>
+      </div>
+      <div>
+        <div style="font-size: 16px; font-weight: 600">{{sel.nba.label}}</div>
+        <div style="font-size: 13px; color: #5A6270; margin-top: 2px">Due {{sel.nba.due}}</div>
+      </div>
+      <div style="font-size: 14px; color: #3E4652; line-height: 1.5"><strong style="color: #14181F">Why:</strong> {{sel.nba.why}}</div>
+      <div style="font-size: 13px; color: #0E5A47; background: #E6F5EF; border-radius: 8px; padding: 10px 12px; line-height: 1.45">{{sel.nba.impact}}</div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" onClick="{{onDone}}" style="{{doneBtnStyle}}">{{doneLabel}}</button>
+        <button type="button" style="height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9DDE3; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500; color: #14181F; cursor: pointer">Snooze 1 day</button>
+        <button type="button" style="height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #D9DDE3; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 500; color: #14181F; cursor: pointer">Other options</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Bottom row: calendar + charts -->
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch">
+
+  <!-- Calendar (week view) -->
+  <section aria-labelledby="cal-title" style="flex: 999 1 640px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #E3E6EB">
+      <div>
+        <h2 id="cal-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Outreach &amp; follow-ups</h2>
+        <p style="margin: 2px 0 0; font-size: 13px; color: #5A6270">Week of Nov 30 – Dec 4, 2026 · Example data</p>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <sc-for list="{{legend}}" as="lg" hint-placeholder-count="4">
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #3E4652"><span style="{{lg.swatch}}"></span>{{lg.label}}</span>
+        </sc-for>
+        <div role="group" aria-label="Calendar view" style="display: flex; border: 1px solid #D9DDE3; border-radius: 8px; overflow: hidden">
+          <button type="button" style="height: 36px; padding: 0 12px; border: 0; background: #FFFFFF; font: inherit; font-size: 13px; color: #14181F">Day</button>
+          <button type="button" aria-pressed="true" style="height: 36px; padding: 0 12px; border: 0; background: #14181F; font: inherit; font-size: 13px; color: #FFFFFF">Week</button>
+          <button type="button" style="height: 36px; padding: 0 12px; border: 0; background: #FFFFFF; font: inherit; font-size: 13px; color: #14181F">Month</button>
+        </div>
+      </div>
+    </div>
+    <div style="overflow-x: auto">
+      <div style="min-width: 720px; padding: 0 20px 16px">
+        <div style="display: grid; grid-template-columns: 56px repeat(5, minmax(0, 1fr)); border-bottom: 1px solid #E3E6EB">
+          <div></div>
+          <sc-for list="{{days}}" as="d" hint-placeholder-count="5">
+            <div style="{{d.headStyle}}">
+              <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em">{{d.dow}}</div>
+              <div style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">{{d.num}}</div>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: grid; grid-template-columns: 56px repeat(5, minmax(0, 1fr))">
+          <div style="position: relative; height: 468px">
+            <sc-for list="{{hours}}" as="h" hint-placeholder-count="9">
+              <div style="{{h.style}}">{{h.label}}</div>
+            </sc-for>
+          </div>
+          <sc-for list="{{days}}" as="d" hint-placeholder-count="5">
+            <div style="{{d.colStyle}}">
+              <sc-for list="{{hours}}" as="h" hint-placeholder-count="9">
+                <div style="{{h.lineStyle}}"></div>
+              </sc-for>
+              <sc-if value="{{d.isToday}}" hint-placeholder-val="{{ false }}">
+                <div aria-hidden="true" style="{{nowStyle}}"></div>
+              </sc-if>
+              <sc-for list="{{d.events}}" as="ev" hint-placeholder-count="2">
+                <div style="{{ev.style}}">
+                  <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em">{{ev.kind}} · {{ev.time}}</div>
+                  <div style="font-size: 12px; font-weight: 600; line-height: 1.3">{{ev.title}}</div>
+                  <div style="font-size: 11px; line-height: 1.3">{{ev.sub}}</div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Charts -->
+  <div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+    <section aria-labelledby="dist-title" style="flex: 1 1 auto; display: flex; flex-direction: column; background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px">
+      <h2 id="dist-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px; font-weight: 600">Score distribution</h2>
+      <p style="margin: 2px 0 14px; font-size: 13px; color: #5A6270">142 open leads by score band · Example data</p>
+      <div role="img" aria-label="Bar chart: 0–19: 14 leads, 20–39: 28, 40–59: 41, 60–79: 33, 80–100: 26" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; flex: 1 1 auto; min-height: 280px; border-bottom: 1px solid #D9DDE3">
+        <sc-for list="{{hist}}" as="b" hint-placeholder-count="5">
+          <div style="display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; height: 100%">
+            <span style="font-size: 12px; font-weight: 600; color: #3E4652; font-variant-numeric: tabular-nums">{{b.n}}</span>
+            <div style="{{b.style}}"></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 6px">
+        <sc-for list="{{hist}}" as="b" hint-placeholder-count="5">
+          <span style="font-size: 11px; color: #5A6270; text-align: center">{{b.label}}</span>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-labelledby="conv-title" style="background: #FFFFFF; border: 1px solid #E3E6EB; border-radius: 12px; padding: 20px">
+      <h2 id="conv-title" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 16px; font-weight: 600">Conversion by score band</h2>
+      <p style="margin: 2px 0 14px; font-size: 13px; color: #5A6270">Lead → opportunity, last 90 days · Example data</p>
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{conv}}" as="c" hint-placeholder-count="3">
+          <div style="display: grid; grid-template-columns: 92px minmax(0, 1fr) 44px; align-items: center; gap: 10px">
+            <span style="font-size: 13px; font-weight: 500; color: #3E4652">{{c.label}}</span>
+            <div aria-hidden="true" style="height: 14px; border-radius: 4px; background: #EEF0F3; overflow: hidden"><div style="{{c.style}}"></div></div>
+            <span style="font-size: 13px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums">{{c.pct}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 14px 0 0; font-size: 12px; color: #5A6270; line-height: 1.45">Working Hot leads first lifts expected opportunities per rep-hour by roughly 2.2× vs. working the queue in arrival order (example estimate).</p>
+    </section>
+  </div>
+</div>
+
+<footer style="font-size: 12px; color: #5A6270; padding: 4px 0 8px">All people, companies, emails, scores and metrics on this page are fictional example data for design purposes.</footer>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#1F4FD1","options":["#1F4FD1","#0F766E","#6D28D9","#14181F"]},"$preview":{"width":1280,"height":2280}}'>
+var LEADS = [
+  { id: 'L1', name: 'Priya Raman', first: 'Priya', title: 'VP Revenue Operations', company: 'Halvorsen Freight', industry: 'Logistics · 1,200 employees', email: 'priya.raman@halvorsenfreight.example', score: 94, stage: 'Engaged', lastTouch: '2d ago · email opened 3×', goal: 'meeting', sendDate: '2026-12-01', sendTime: '09:30', window: 'Tue–Wed, 9–10 AM',
+    reasons: ['Pricing page 3× this week', 'Downloaded ROI guide', 'ICP: logistics 1k–5k'],
+    f: [32, 30, 22, 10],
+    notes: ['Logistics, 1,200 employees and a VP buyer match the ideal customer profile closely.', 'Three pricing-page visits and an ROI guide download in 7 days are strong buying signals.', 'Opened the last 3 emails; no reply yet.', 'Last activity 18 hours ago.'],
+    nba: { kind: 'Call', due: 'Today, 10:30 AM', label: 'Call to offer a 20-min ROI review', why: 'Pricing visits plus an ROI download usually mean a business case is being built. A call within 24 hours of this pattern is the strongest next step.', impact: 'Leads with this pattern convert 2.3× more often when called within 24 hours (example).' },
+    subject: 'ROI model for Halvorsen’s dispatch team',
+    hook: 'I saw your team has been comparing plans and picked up our ROI guide for freight operations.',
+    value: 'Logistics teams your size typically cut quote-to-dispatch time by 20–30% in their first quarter with Fieldline. I’ve put together a draft ROI model using Halvorsen’s public fleet numbers.',
+    ask: 'Could we walk through it together in a 20-minute call this week?' },
+  { id: 'L2', name: 'Marcus Bell', first: 'Marcus', title: 'Director of IT', company: 'Bluegate Health', industry: 'Healthcare · 3,400 employees', email: 'm.bell@bluegatehealth.example', score: 88, stage: 'Trial', lastTouch: 'Today · 4 users active', goal: 'meeting', sendDate: '2026-12-01', sendTime: '11:30', window: 'Tue–Thu, 11 AM–12 PM',
+    reasons: ['Trial started Nov 27', '4 active trial users', 'Champion-level title'],
+    f: [30, 26, 23, 9],
+    notes: ['Mid-size health system with an IT buyer; security review likely needed.', 'Self-started a trial and invited colleagues without prompting.', 'Four active users and 11 sessions so far.', 'Active in the product this morning.'],
+    nba: { kind: 'Email', due: 'Today, 11:30 AM', label: 'Send trial check-in with setup checklist', why: 'Trials that connect a data source in week two convert far more often. A helpful nudge now keeps momentum.', impact: 'Trials with a week-2 check-in convert at 38% vs. 21% without (example).' },
+    subject: 'Getting the most from your Bluegate trial',
+    hook: 'Your trial is a week in and four of your team are already active — great start.',
+    value: 'Teams that convert fastest usually connect their scheduling feed in week two. I can share a 10-minute setup checklist that also covers the security review.',
+    ask: 'Want me to send it over and book a short check-in for Friday?' },
+  { id: 'L9', name: 'Daniel Whitfield', first: 'Daniel', title: 'Chief Operating Officer', company: 'Northgate Freight Partners', industry: 'Logistics · 2,400 employees', email: 'dwhitfield@northgatefreight.example', score: 86, stage: 'Engaged', lastTouch: 'Today · visited pricing page twice', goal: 'meeting', sendDate: '2026-12-04', sendTime: '14:00', window: 'Wed–Thu, 1–3 PM',
+    reasons: ['Pricing page 2× today', 'Attended fleet-software webinar', 'ICP: logistics 1k–5k'],
+    f: [31, 28, 19, 8],
+    notes: ['COO of a 2,400-person freight company, a strong fit for the ideal customer profile.', 'Two pricing-page visits today and a webinar attendance this month.', 'No direct reply yet.', 'Last activity this morning.'],
+    nba: { kind: 'Call', due: 'Today, 3:30 PM', label: 'Call to discuss dispatch rollout timing', why: 'Pricing visits on the day of the query suggest active evaluation. A same-day call catches the window.', impact: 'Same-day calls to pricing-page visitors connect at roughly twice the rate (example).' },
+    subject: 'Dispatch rollout options for Northgate',
+    hook: 'I noticed your team looked at our pricing today.',
+    value: 'Freight operators of your size often phase in dispatch changes by depot. I can outline a three-phase plan with cost estimates for Northgate.',
+    ask: 'Do you have 15 minutes this afternoon to walk through it?' },
+  { id: 'L3', name: 'Elena Sokolova', first: 'Elena', title: 'Head of Sales', company: 'Corvid Analytics', industry: 'Software · 450 employees', email: 'elena@corvidanalytics.example', score: 81, stage: 'Engaged', lastTouch: '1d ago · replied', goal: 'meeting', sendDate: '2026-12-02', sendTime: '09:00', window: 'Mon–Wed, 8–9 AM',
+    reasons: ['Attended Nov 24 webinar', 'Competitor contract ends Jan', 'Replied to sequence'],
+    f: [29, 24, 20, 8],
+    notes: ['Software company in the core segment; sales leader is a typical economic buyer.', 'Contract with a competitor ends in January, which creates a natural evaluation window.', 'Attended the full webinar and replied to step 2 of the sequence.', 'Replied yesterday.'],
+    nba: { kind: 'Meeting', due: 'Tomorrow', label: 'Schedule a team demo before renewal', why: 'She replied and has a renewal deadline. Bringing her sales managers into a demo builds the internal case.', impact: 'Multi-threaded deals close 1.8× more often than single-contact deals (example).' },
+    subject: 'Team demo before your January renewal',
+    hook: 'Thanks for joining last week’s webinar and for your reply about forecasting.',
+    value: 'With your current contract ending in January, now is a good time to show your managers how Fieldline handles pipeline roll-ups without spreadsheets.',
+    ask: 'Could we set up a 45-minute demo with your sales leads?' },
+  { id: 'L4', name: 'David Okafor', first: 'David', title: 'Chief Operating Officer', company: 'Pinecrest Credit Union', industry: 'Financial services · 900 employees', email: 'dokafor@pinecrestcu.example', score: 74, stage: 'Nurture', lastTouch: '6d ago · opened 2 of 5', goal: 'nurture', sendDate: '2026-12-02', sendTime: '09:30', window: 'Wed, 9–10 AM',
+    reasons: ['Excellent ICP fit', 'Low email engagement', 'C-level buyer'],
+    f: [33, 18, 15, 8],
+    notes: ['Credit unions are a top-converting segment; COO is the right buyer.', 'Visited one case study page; no pricing activity yet.', 'Opened 2 of 5 emails, no replies.', 'Last open 6 days ago.'],
+    nba: { kind: 'Email', due: 'Wed, Dec 2', label: 'Share the credit-union case study', why: 'Great fit but low engagement. Peer proof from the same industry is the most effective way to earn a reply.', impact: 'Industry case studies lift reply rates from 6% to 15% for this segment (example).' },
+    subject: 'How a credit union cut loan-officer admin time',
+    hook: 'I wanted to share something relevant to Pinecrest.',
+    value: 'A credit union of similar size reduced loan-officer admin time by six hours a week using Fieldline. The two-page case study is attached.',
+    ask: 'Is operational efficiency a priority for your team in Q1?' },
+  { id: 'L10', name: 'Angela Moreau', first: 'Angela', title: 'VP Sales', company: 'Brightline Healthcare', industry: 'Healthcare · 800 employees', email: 'amoreau@brightlinehealth.example', score: 72, stage: 'Engaged', lastTouch: '1d ago · email opened 2×', goal: 'meeting', sendDate: '2026-12-02', sendTime: '11:00', window: 'Tue–Thu, 10–11 AM',
+    reasons: ['Opened last 2 emails', 'VP-level sales buyer', 'Healthcare 500–1k employees'],
+    f: [26, 18, 18, 10],
+    notes: ['A VP of Sales at an 800-person healthcare company fits the buyer profile well.', 'Opened the last two emails within a day of sending.', 'No reply or meeting booked yet.', 'Last email opened yesterday.'],
+    nba: { kind: 'Email', due: 'Today', label: 'Follow up with a short case study', why: 'Two opens without a reply suggest interest but no urgency. A short, relevant case study gives her a reason to respond.', impact: 'Case-study follow-ups lift reply rates for opened-but-silent leads (example).' },
+    subject: 'How an 800-person care network cut rep ramp time',
+    hook: 'I saw you opened my last two notes.',
+    value: 'Sales teams at similar healthcare groups use Fieldline to shorten rep ramp time, and one of them shared their results in a short case study.',
+    ask: 'Would it be useful if I sent that over?' },
+  { id: 'L5', name: 'Hannah Fischer', first: 'Hannah', title: 'Operations Manager', company: 'Lumen Retail Group', industry: 'Retail · 2,100 employees', email: 'hfischer@lumenretail.example', score: 67, stage: 'Engaged', lastTouch: '3d ago · download', goal: 'referral', sendDate: '2026-12-03', sendTime: '10:00', window: 'Thu, 10–11 AM',
+    reasons: ['Downloaded ops checklist', 'Non-buyer title', 'Mid-market retail'],
+    f: [22, 20, 17, 8],
+    notes: ['Good company fit, but an operations manager rarely signs.', 'Downloaded the store-ops checklist and viewed two product pages.', 'Engages with content but has not replied.', 'Active 3 days ago.'],
+    nba: { kind: 'Email', due: 'Thu, Dec 3', label: 'Ask for an intro to the VP of Operations', why: 'Interest is real but the buyer is one level up. A referral ask keeps Hannah involved as a champion.', impact: 'Referred intros book meetings at 3× the rate of cold outreach (example).' },
+    subject: 'The ops checklist — and a quick question',
+    hook: 'I hope the store-ops checklist you downloaded has been useful.',
+    value: 'Many retail groups roll these workflows out region by region, usually led by the VP of Operations.',
+    ask: 'Would you be open to introducing me to whoever owns that rollout at Lumen?' },
+  { id: 'L11', name: 'Kevin Adeyemi', first: 'Kevin', title: 'Director of Finance', company: 'Crescent Manufacturing', industry: 'Manufacturing · 1,100 employees', email: 'kadeyemi@crescentmfg.example', score: 63, stage: 'Engaged', lastTouch: '5d ago · no reply to last 3 emails', goal: 'meeting', sendDate: '2026-11-29', sendTime: '09:45', window: 'Mon–Wed, 9–11 AM',
+    reasons: ['Downloaded cost-savings guide', 'Budget-holder title', 'Manufacturing 1k–2k staff'],
+    f: [24, 16, 15, 8],
+    notes: ['Director of Finance at a 1,100-person manufacturer, a reasonable budget holder.', 'Downloaded the cost-savings guide two weeks ago.', 'Three emails sent, none answered.', 'Silent since the last send, so a shorter note fits better.'],
+    nba: { kind: 'Email', due: 'Mon, Dec 7', label: 'Send a break-the-silence email with one number', why: 'Three unanswered emails call for a shorter, more specific note rather than another full pitch.', impact: 'Short single-metric emails recover replies from many silent leads (example).' },
+    subject: 'One number for Crescent’s finance team',
+    hook: 'I know inboxes get busy around year-end.',
+    value: 'Manufacturers your size typically cut month-end close time by about a day with Fieldline’s reporting module.',
+    ask: 'Is it worth a 15-minute look before the new year?' },
+  { id: 'L6', name: 'Raj Patel', first: 'Raj', title: 'Chief Financial Officer', company: 'Ardent Biotech', industry: 'Life sciences · 600 employees', email: 'raj.patel@ardentbio.example', score: 58, stage: 'Stalled', lastTouch: '14d ago · no reply', goal: 'close', sendDate: '2026-12-04', sendTime: '09:00', window: 'Fri, 8–9 AM',
+    reasons: ['Viewed pricing once', 'No reply in 14 days', 'Budget-holder title'],
+    f: [28, 14, 10, 6],
+    notes: ['CFO at a funded biotech: strong authority, partial segment fit.', 'One pricing visit three weeks ago.', 'No replies to 4 touches.', 'Quiet for 14 days.'],
+    nba: { kind: 'Email', due: 'Fri, Dec 4', label: 'Send a polite breakup email', why: 'After 4 unanswered touches, a short close-the-loop note gets more replies than another pitch and frees up your time.', impact: 'Breakup emails recover replies from about 12% of stalled leads (example).' },
+    subject: 'Should I close the loop?',
+    hook: 'I haven’t heard back, so I’ll assume the timing isn’t right for Ardent.',
+    value: 'If cost visibility across your lab operations becomes a priority, our pricing calculator gives a ballpark in two minutes.',
+    ask: 'Should I close your file for now, or check back in Q1?' },
+  { id: 'L7', name: 'Sofia Marquez', first: 'Sofia', title: 'Procurement Lead', company: 'Saltmarsh Energy', industry: 'Energy · 5,000 employees', email: 'smarquez@saltmarsh.example', score: 46, stage: 'Nurture', lastTouch: '21d ago · webinar reg.', goal: 'nurture', sendDate: '2026-12-07', sendTime: '10:00', window: 'Mon, 10 AM',
+    reasons: ['RFP cycle in Q2', 'Low recent activity', 'Procurement, not user'],
+    f: [24, 10, 8, 4],
+    notes: ['Large enterprise; procurement contacts join late in the cycle.', 'Registered for a webinar but did not attend.', 'Minimal engagement this quarter.', 'Last activity 3 weeks ago.'],
+    nba: { kind: 'Nurture', due: 'Next week', label: 'Add to Q1 enterprise nurture sequence', why: 'Buying window is months away. Automated nurture keeps you present without spending rep time now.', impact: 'Frees about 25 minutes of rep time per week for Hot leads (example).' },
+    subject: 'Planning ahead for your Q2 RFP',
+    hook: 'I understand Saltmarsh typically runs vendor RFPs in the spring.',
+    value: 'I’d be glad to send our standard security and procurement pack early so it’s ready when you need it.',
+    ask: 'Would that be helpful?' },
+  { id: 'L8', name: 'Tom Becker', first: 'Tom', title: 'Junior Analyst', company: 'Kestrel Insurance', industry: 'Insurance · 80 employees', email: 'tbecker@kestrelins.example', score: 31, stage: 'New', lastTouch: '9d ago · blog visit', goal: 'nurture', sendDate: '2026-12-07', sendTime: '10:00', window: 'Any',
+    reasons: ['Below ICP size', 'Research-stage behavior', 'No buying authority'],
+    f: [12, 8, 9, 2],
+    notes: ['80 employees is below the minimum for the sales-assisted plan.', 'Blog and docs visits only; no product or pricing views.', 'Signed up for the newsletter.', 'Last seen 9 days ago.'],
+    nba: { kind: 'Route', due: 'This week', label: 'Route to self-serve plan', why: 'Small company and research-stage intent. Self-serve fits better and keeps your queue focused.', impact: 'Routing low-fit leads saves about 15 minutes each (example).' },
+    subject: 'Resources for your research',
+    hook: 'Thanks for checking out Fieldline.',
+    value: 'Our self-serve plan and documentation are a great place to explore at your own pace.',
+    ask: 'Let me know if any questions come up.' }
+];
+
+var FACTOR_LABELS = ['Fit (firmographics)', 'Intent (buying signals)', 'Engagement', 'Recency'];
+var FACTOR_MAX = [35, 30, 25, 10];
+
+var KIND_STYLE = {
+  Call: 'background:#E6EEFF;color:#173EA6;',
+  Email: 'background:#FFEBDD;color:#8F3606;',
+  Meeting: 'background:#E3F4EF;color:#0E5A47;',
+  Nurture: 'background:#EEF0F3;color:#3E4652;',
+  Route: 'background:#EEF0F3;color:#3E4652;',
+  Internal: 'background:#EEF0F3;color:#3E4652;'
+};
+
+var TONES = {
+  consultative: { sign: 'Best,', close: 'If it’s easier, reply with a couple of times that work and I’ll send an invite.', useHook: true, open: '' },
+  direct: { sign: 'Thanks,', close: '', useHook: false, open: '' },
+  friendly: { sign: 'Cheers,', close: 'No pressure either way — happy to help however is useful.', useHook: true, open: 'Hope your week is off to a good start!' }
+};
+
+var EVENTS = [
+  { day: 0, s: 10, e: 10.5, kind: 'Call', title: 'Follow-up call', sub: 'Elena Sokolova · Corvid', time: '10:00' },
+  { day: 0, s: 14, e: 15, kind: 'Email', title: 'Email block: 12 Warm leads', sub: 'Sequence step 2', time: '2:00' },
+  { day: 1, s: 9, e: 9.75, kind: 'Internal', title: 'Pipeline stand-up', sub: 'Sales team', time: '9:00' },
+  { day: 1, s: 10.5, e: 11, kind: 'Call', title: 'ROI review call', sub: 'Priya Raman · Halvorsen', time: '10:30' },
+  { day: 1, s: 11.5, e: 12, kind: 'Email', title: 'Trial check-in', sub: 'Marcus Bell · Bluegate', time: '11:30' },
+  { day: 1, s: 15, e: 16, kind: 'Internal', title: 'Power hour: Hot leads', sub: 'Calls + emails', time: '3:00' },
+  { day: 2, s: 9.5, e: 10, kind: 'Email', title: 'Case study send', sub: 'David Okafor · Pinecrest', time: '9:30' },
+  { day: 2, s: 13, e: 14, kind: 'Meeting', title: 'Team demo', sub: 'Corvid Analytics sales leads', time: '1:00' },
+  { day: 3, s: 10, e: 10.5, kind: 'Email', title: 'Referral ask', sub: 'Hannah Fischer · Lumen', time: '10:00' },
+  { day: 3, s: 14.5, e: 15, kind: 'Call', title: 'Follow-up if no reply', sub: 'Priya Raman · Halvorsen', time: '2:30' },
+  { day: 4, s: 9, e: 9.5, kind: 'Email', title: 'Breakup email', sub: 'Raj Patel · Ardent', time: '9:00' },
+  { day: 4, s: 11, e: 11.75, kind: 'Meeting', title: 'Trial review', sub: 'Marcus Bell · Bluegate', time: '11:00' }
+];
+
+// Simulated query interpreter: turns a plain-English query into filters over LEADS.
+function bandOfScore(s) { return s >= 80 ? 'Hot' : (s >= 50 ? 'Warm' : 'Cool'); }
+function daysAgo(t) {
+  if (/^today/i.test(t)) return 0;
+  var m = /^(\d+)d ago/.exec(t);
+  return m ? parseInt(m[1], 10) : null;
+}
+function touchText(R) { return R.lastTouch + ' ' + R.reasons.join(' '); }
+function interpretQuery(q) {
+  var s = (q || '').toLowerCase().trim();
+  if (!s) return { tags: [], preds: [] };
+  if (/^(all|all leads|show all|show all leads|everything)$/.test(s)) return { tags: ['showing all leads'], preds: [] };
+  var tags = [], preds = [];
+  function add(tag, fn) { tags.push(tag); preds.push(fn); }
+
+  var b = /\bhot\b/.test(s) ? 'Hot' : /\bwarm\b/.test(s) ? 'Warm' : /\bcool\b/.test(s) ? 'Cool' : null;
+  if (b) add('band = ' + b, function (R) { return bandOfScore(R.score) === b; });
+
+  var inds = [['logistics', 'Logistics'], ['health', 'Healthcare'], ['software|tech', 'Software'], ['financ', 'Financial services'], ['retail', 'Retail'], ['biotech|life science', 'Life sciences'], ['energy', 'Energy'], ['insurance', 'Insurance']];
+  inds.forEach(function (p) {
+    if (new RegExp(p[0]).test(s)) add('industry = ' + p[1], function (R) { return R.industry.toLowerCase().indexOf(p[1].toLowerCase()) >= 0; });
+  });
+
+  if (/\bvps?\b|vice president/.test(s)) add('title = VP', function (R) { return /^VP|Vice President/.test(R.title); });
+  if (/chief|c-level/.test(s)) add('title = Chief / C-level', function (R) { return /Chief/.test(R.title); });
+
+  if (/opened/.test(s)) add('email opened', function (R) { return /opened/.test(R.lastTouch); });
+  if (/no reply/.test(s)) add('no reply', function (R) { return /no reply/.test(touchText(R)); });
+  else if (/repl(y|ied)/.test(s)) add('replied', function (R) { return /replied/.test(touchText(R)); });
+  if (/pricing/.test(s)) add('pricing page activity', function (R) { return /pricing/i.test(touchText(R)); });
+
+  ['stalled', 'trial', 'nurture', 'engaged', 'new'].forEach(function (w) {
+    if (new RegExp('\\b' + w + '\\b').test(s)) {
+      var label = w.charAt(0).toUpperCase() + w.slice(1);
+      add('stage = ' + label, function (R) { return R.stage.toLowerCase() === w; });
+    }
+  });
+
+  var win = /(\d+)\s*days?/.exec(s);
+  var n = win ? parseInt(win[1], 10) : (/this week/.test(s) ? 7 : null);
+  if (n !== null) add('last touch ≤ ' + n + ' days', function (R) { var d = daysAgo(R.lastTouch); return d !== null && d <= n; });
+
+  if (!tags.length) return { tags: ['not understood · showing all leads'], preds: [] };
+  return { tags: tags, preds: preds };
+}
+
+var DAY_START = 8;
+var HOUR_PX = 52;
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'L1', tone: 'consultative', edits: {}, done: {}, followUp: true, query: '', applied: '', band: 'All' };
+  }
+
+  band(score) { return score >= 80 ? 'Hot' : (score >= 50 ? 'Warm' : 'Cool'); }
+
+  bandColors(score, accent) {
+    if (score >= 80) return { bg: '#FFE9DA', fg: '#8F3606', bar: '#C2560E' };
+    if (score >= 50) return { bg: '#E6EEFF', fg: '#173EA6', bar: accent };
+    return { bg: '#EEF0F3', fg: '#3E4652', bar: '#8A93A1' };
+  }
+
+  buildBody(L, tone) {
+    var T = TONES[tone] || TONES.consultative;
+    var parts = ['Hi ' + L.first + ','];
+    if (T.open) parts.push(T.open);
+    if (T.useHook) parts.push(L.hook);
+    parts.push(L.value);
+    parts.push(T.close ? L.ask + ' ' + T.close : L.ask);
+    parts.push(T.sign + '\nJordan Lee\nAccount Executive, Fieldline');
+    return parts.join('\n\n');
+  }
+
+  renderVals() {
+    var self = this;
+    var accent = this.props.accent ?? '#1F4FD1';
+    var st = this.state;
+
+    var allLeads = LEADS.map(function (L, i) {
+      var c = self.bandColors(L.score, accent);
+      var selected = L.id === st.sel;
+      var done = !!st.done[L.id];
+      return {
+        id: L.id, rank: i + 1, name: L.name, title: L.title, company: L.company, score: L.score,
+        band: self.band(L.score), stage: L.stage, lastTouch: L.lastTouch, nba: L.nba,
+        selected: selected ? 'true' : 'false',
+        reasons: L.reasons.map(function (t) { return { t: t }; }),
+        nbaLabel: done ? 'Done: ' + L.nba.label : L.nba.label,
+        nbaLabelStyle: 'margin-top:4px;font-size:14px;font-weight:500;line-height:1.35;' + (done ? 'color:#5A6270;text-decoration:line-through;' : 'color:#14181F;'),
+        nbaKindStyle: 'font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:2px 7px;border-radius:5px;' + KIND_STYLE[L.nba.kind],
+        rowStyle: 'border-top:1px solid #EEF0F3;' + (selected ? 'background:#F1F5FF;box-shadow:inset 3px 0 0 ' + accent + ';' : 'background:#FFFFFF;'),
+        pillStyle: 'display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:28px;padding:0 8px;border-radius:6px;font-family:Space Grotesk,Inter,sans-serif;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;background:' + c.bg + ';color:' + c.fg + ';',
+        barStyle: 'height:100%;width:' + L.score + '%;background:' + c.bar + ';border-radius:3px;',
+        pick: function () { self.setState({ sel: L.id }); }
+      };
+    });
+
+    // Band filter: rank numbers stay the overall priority rank
+    var nlq = interpretQuery(st.applied);
+    var leads = allLeads.filter(function (l) {
+      var R = LEADS.filter(function (x) { return x.id === l.id; })[0];
+      return (st.band === 'All' || l.band === st.band) && nlq.preds.every(function (p) { return p(R); });
+    });
+    var bandCounts = { Hot: 0, Warm: 0, Cool: 0 };
+    allLeads.forEach(function (l) { bandCounts[l.band]++; });
+    var bandFilters = ['All', 'Hot', 'Warm', 'Cool'].map(function (b) {
+      var on = st.band === b;
+      var count = b === 'All' ? allLeads.length : bandCounts[b];
+      return {
+        label: b + ' · ' + count,
+        pressed: on ? 'true' : 'false',
+        style: 'height:36px;padding:0 12px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;font-weight:' + (on ? '500' : '400') + ';' + (on ? 'border:1px solid #14181F;background:#14181F;color:#FFFFFF;' : 'border:1px solid #D9DDE3;background:#FFFFFF;color:#14181F;'),
+        pick: function () { self.setState({ band: b }); }
+      };
+    });
+
+    var S = LEADS.filter(function (L) { return L.id === st.sel; })[0] || LEADS[0];
+    var sc = self.bandColors(S.score, accent);
+    var sel = {
+      name: S.name, first: S.first, title: S.title, company: S.company, industry: S.industry, email: S.email,
+      score: S.score, goal: S.goal, sendDate: S.sendDate, sendTime: S.sendTime, window: S.window, nba: S.nba,
+      reasons: S.reasons.map(function (t) { return { t: t }; }),
+      bigPillStyle: 'display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:12px;font-family:Space Grotesk,Inter,sans-serif;font-weight:700;font-size:24px;flex:none;background:' + sc.bg + ';color:' + sc.fg + ';',
+      nbaKindStyle: 'font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:4px 9px;border-radius:6px;' + KIND_STYLE[S.nba.kind],
+      factors: S.f.map(function (p, i) {
+        return { label: FACTOR_LABELS[i], pts: p, max: FACTOR_MAX[i], note: S.notes[i],
+          barStyle: 'height:100%;border-radius:4px;background:' + sc.bar + ';width:' + Math.round(p / FACTOR_MAX[i] * 100) + '%;' };
+      })
+    };
+
+    var edit = st.edits[S.id] || {};
+    var draft = {
+      subject: edit.subject != null ? edit.subject : S.subject,
+      body: edit.body != null ? edit.body : self.buildBody(S, st.tone)
+    };
+    var isDone = !!st.done[S.id];
+
+    var kpis = [
+      { label: 'Leads in queue', value: '142', delta: '+11', sub: 'New this week: 23 · example', up: true },
+      { label: 'Hot leads (80+)', value: '26', delta: '+5', sub: 'vs. last week · example', up: true },
+      { label: 'Actions due today', value: '9', delta: '3 overdue', sub: '4 calls · 5 emails · example', up: false },
+      { label: 'Reply rate · 30 days', value: '24.6%', delta: '+3.1 pts', sub: 'Team avg 19.8% · example', up: true },
+      { label: 'Meetings booked · week', value: '7', delta: 'goal 10', sub: '3 from AI-drafted emails · example', up: null }
+    ].map(function (k) {
+      var col = k.up === true ? 'color:#0E6650;background:#E3F4EF;' : (k.up === false ? 'color:#8F3606;background:#FFE9DA;' : 'color:#3E4652;background:#EEF0F3;');
+      k.deltaStyle = 'font-size:12px;font-weight:600;padding:2px 7px;border-radius:999px;' + col;
+      return k;
+    });
+
+    var days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(function (dow, di) {
+      var isToday = di === 1;
+      return {
+        dow: dow, num: ['Nov 30', 'Dec 1', 'Dec 2', 'Dec 3', 'Dec 4'][di], isToday: isToday,
+        headStyle: 'padding:12px 8px 10px;text-align:center;' + (isToday ? 'color:' + accent + ';' : 'color:#3E4652;'),
+        colStyle: 'position:relative;height:468px;border-left:1px solid #EEF0F3;' + (isToday ? 'background:#F7F9FF;' : ''),
+        events: EVENTS.filter(function (e) { return e.day === di; }).map(function (e) {
+          var top = (e.s - DAY_START) * HOUR_PX + 1;
+          var h = Math.max((e.e - e.s) * HOUR_PX - 3, 24);
+          var pastDone = di === 0;
+          return { kind: e.kind, title: e.title, sub: e.sub, time: e.time,
+            style: 'position:absolute;left:4px;right:4px;top:' + top + 'px;height:' + h + 'px;border-radius:6px;padding:4px 6px;overflow:hidden;' + KIND_STYLE[e.kind] + (pastDone ? 'opacity:0.7;' : '') };
+        })
+      };
+    });
+
+    var hours = [];
+    for (var hr = DAY_START; hr <= 16; hr++) {
+      var lbl = (hr > 12 ? hr - 12 : hr) + (hr >= 12 ? ' PM' : ' AM');
+      hours.push({ label: lbl,
+        style: 'position:absolute;right:8px;top:' + ((hr - DAY_START) * HOUR_PX - 7) + 'px;font-size:11px;color:#5A6270;',
+        lineStyle: 'position:absolute;left:0;right:0;top:' + ((hr - DAY_START) * HOUR_PX) + 'px;border-top:1px solid #EEF0F3;' });
+    }
+    hours[0].style = 'position:absolute;right:8px;top:2px;font-size:11px;color:#5A6270;';
+
+    var nowTop = (10.1 - DAY_START) * HOUR_PX;
+
+    var histRaw = [['0–19', 14], ['20–39', 28], ['40–59', 41], ['60–79', 33], ['80–100', 26]];
+    var hist = histRaw.map(function (b, i) {
+      var col = i === 4 ? '#C2560E' : (i >= 2 ? accent : '#A8B0BC');
+      if (i === 2) col = '#7C97E3';
+      return { label: b[0], n: b[1], style: 'width:100%;border-radius:4px 4px 0 0;height:' + Math.round(b[1] / 41 * 250) + 'px;background:' + col + ';' };
+    });
+
+    var conv = [['Hot (80+)', 31, '#C2560E'], ['Warm (50–79)', 14, accent], ['Cool (<50)', 3, '#8A93A1']].map(function (c) {
+      return { label: c[0], pct: c[1] + '%', style: 'height:100%;border-radius:4px;width:' + Math.round(c[1] / 35 * 100) + '%;background:' + c[2] + ';' };
+    });
+
+    var legend = ['Call', 'Email', 'Meeting', 'Internal'].map(function (k) {
+      return { label: k, swatch: 'display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid rgba(20,24,31,0.15);' + KIND_STYLE[k] };
+    });
+
+    function setEdit(field, v) {
+      var edits = Object.assign({}, self.state.edits);
+      var cur = Object.assign({}, edits[S.id] || {});
+      cur[field] = v;
+      edits[S.id] = cur;
+      self.setState({ edits: edits });
+    }
+
+    var self2 = this;
+    var nlExamples = ['Hot leads in logistics', 'leads with no reply in 7 days', 'VPs who opened the last email', 'pricing page visits this week', 'Cool leads to route to self-serve'];
+
+    return {
+      accent: accent,
+      bandFilters: bandFilters,
+      shownCount: leads.length,
+      totalCount: LEADS.length,
+      query: st.query,
+      onQuery: function (e) { self2.setState({ query: e.target.value }); },
+      run: function (e) {
+        e.preventDefault();
+        if (self2.state.running) return;
+        var q = self2.state.query;
+        self2.setState({ running: true });
+        setTimeout(function () { self2.setState({ applied: q, running: false }); }, 1000);
+      },
+      runBusy: st.running ? 'true' : 'false',
+      runLabel: st.running ? 'Processing…' : 'Run query',
+      spinStyle: 'display:' + (st.running ? 'inline-block' : 'none') + ';',
+      runStyle: 'display:inline-flex;align-items:center;justify-content:center;flex: 1 1 120px; min-height: 50px; padding: 0 22px; border: 0; border-radius: 10px; background: ' + accent + '; color: #FFFFFF; font-weight: 600; font-size: 15px; cursor: ' + (st.running ? 'progress' : 'pointer') + ';',
+      examples: nlExamples.map(function (q) { return { label: q, pick: function () { self2.setState({ query: q }); } }; }),
+      tags: nlq.tags.length ? nlq.tags : ['no filter · all ' + LEADS.length + ' leads'],
+      matchSummary: leads.length + ' of ' + LEADS.length + ' leads match',
+      leads: leads, sel: sel, draft: draft, tone: st.tone, followUp: st.followUp,
+      kpis: kpis, days: days, hours: hours, hist: hist, conv: conv, legend: legend,
+      nowStyle: 'position:absolute;left:0;right:0;top:' + nowTop + 'px;border-top:2px solid #C2560E;z-index:2;',
+      doneLabel: isDone ? 'Undo done' : 'Mark done',
+      doneBtnStyle: 'height:44px;padding:0 16px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;' + (isDone ? 'border:1px solid #D9DDE3;background:#FFFFFF;color:#14181F;' : 'border:0;background:' + accent + ';color:#FFFFFF;'),
+      onSubject: function (e) { setEdit('subject', e.target.value); },
+      onBody: function (e) { setEdit('body', e.target.value); },
+      onTone: function (e) {
+        var edits = Object.assign({}, self.state.edits);
+        if (edits[S.id]) { edits[S.id] = Object.assign({}, edits[S.id]); delete edits[S.id].body; }
+        self.setState({ tone: e.target.value, edits: edits });
+      },
+      onRegenerate: function () {
+        var edits = Object.assign({}, self.state.edits);
+        delete edits[S.id];
+        var order = ['consultative', 'direct', 'friendly'];
+        var next = order[(order.indexOf(self.state.tone) + 1) % 3];
+        self.setState({ edits: edits, tone: next });
+      },
+      onFollowUp: function (e) { self.setState({ followUp: e.target.checked }); },
+      onDone: function () {
+        var done = Object.assign({}, self.state.done);
+        done[S.id] = !done[S.id];
+        self.setState({ done: done });
+      },
+      noop: function () {}
+    };
+  }
+}
+</script>
+</body>
+</html>
