@@ -1,6 +1,6 @@
 {
   "name": "sencha",
-  "version": "0.0.105",
+  "version": "0.0.106",
   "description": "Sencha Claude Code Mod",
   "displayName": "Sencha",
   "types": "./types/index.d.ts",
@@ -8,19 +8,19 @@
   "author": {
     "name": "Marc Gusmano",
     "email": "mgusmano@yahoo.com",
-    "url": "https://github.com/gusmano-marketplace"
+    "url": "https://github.com/mgusmano/gusmano-marketplace"
   },
   "icon": "./.claude-plugin/icon.png",
   "skills": [
     "./"
   ],
   "lspServers": "./.lsp.json",
-  "homepage": "https://github.com/gusmano-marketplace",
-  "repository": "https://github.com/gusmano-marketplace",
-  "documentationUrl": "https://github.com/gusmano-marketplace",
-  "supportUrl": "https://github.com/gusmano-marketplace",
+  "homepage": "https://github.com/mgusmano/gusmano-marketplace",
+  "repository": "https://github.com/mgusmano/gusmano-marketplace",
+  "documentationUrl": "https://github.com/mgusmano/gusmano-marketplace",
+  "supportUrl": "https://github.com/mgusmano/gusmano-marketplace",
   "privacyPolicyUrl": "https://www.onewave-ai.com/privacy",
-  "termsOfServiceUrl": "https://github.com/gusmano-marketplace",
+  "termsOfServiceUrl": "https://github.com/mgusmano/gusmano-marketplace",
   "mcpServers": {
     "extjs-tools": {
       "type": "stdio",
@@ -47,6 +47,16 @@
         "${CLAUDE_PLUGIN_ROOT}/MCP/extjs-ast-parser/dist/extjs-ast-parser.mjs"
       ],
       "env": {}
+    },
+    "reext-tools": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/MCP/reext-tools/dist/reext-tools.mjs"
+      ],
+      "env": {
+        "PROCESS_RELAY_PORT": "${PROCESS_RELAY_PORT:-}"
+      }
     }
   }
 }

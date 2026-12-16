@@ -115,7 +115,7 @@ const hasSurface = async ($: EngineInterface): Promise<boolean> => {
 const openSenchaPane = async ($: EngineInterface): Promise<void> => {
   if (!(await hasSurface($))) return
 
-  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha', columns: 320 }
+  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha AI Hub', columns: 320 }
   try {
     await $.ui.open(pane)
   } catch {
@@ -713,14 +713,8 @@ export const register: Register = on => {
     //const { Svg, Image } = ui as { Svg?: any; Image?: any }
 
     const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
-    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="SenchaReExt" version={await versionString($)} />
+    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
     const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
-
-
-    // const header = e.surface === 'desktop' || e.surface === 'vscode'
-    //   ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
-    //   : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="AI Hub" version={await versionString($)} />
-    // // : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="AI Hub" version={await versionString($)} />
 
     let header;
     let rowMarginTop;
@@ -755,18 +749,11 @@ export const register: Register = on => {
       if (beneath.type !== 'engine') {
         marginBottom = 1
       }
-      //const { Svg, Image } = ui as { Svg?: any; Image?: any }
-      // const header = e.surface === 'desktop'
-      //   ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
-      //   : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
 
       const runSkill = (name: string) => async () => {
         await openWorkflowPanes($)
         await $.command.run({ command: name, args: '' }).catch(err => doError($, err))
       }
-
-      //const rowMarginTop = e.surface === 'vscode' ? 0.2 : 0.8
-      //const rowMarginBottom = e.surface === 'vscode' ? 0.2 : 0.8
 
       const current = (await read($, envAtom)) ?? 'e';
 
@@ -786,29 +773,37 @@ export const register: Register = on => {
 
           <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
 
-            <Select
-              key="env"                      // the element's address; e.element at ui.select
-              label="Skill:"            // drawn before the current value
-              options={[
-                { value: 'e', label: 'select skill...' },
-                { value: '/extjs-create', label: '/extjs-create' },
-                { value: '/extjs-publish', label: '/extjs-publish' },
-                { value: '/reext-migrate', label: '/reext-migrate' },
-                { value: '/reext-create', label: '/reext-create' },
-                { value: '/design-system-create', label: '/design-system-create' },
-                { value: '/design-artifact-sales', label: '/design-artifact-sales' },
-                { value: '/design-artifact-leads', label: '/design-artifact-leads' },
-              ]}
-              value={current}                // which option shows as selected
-              autoFocus                      // optional: focus starts here
-              onSelect={(value, e) => {
-                $.ui.log(`Skill selected: ${value}`)
-                update($, envAtom, () => value)
-              }}
-            />
-            <Button key="run-skill" label="run skill" onPress={() => current === 'e'
-              ? $.ui.log('Select a skill first')
-              : $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))} />
+            <Box>
+              <Box width={27}>
+                <Select
+                  key="skill"                      // the element's address; e.element at ui.select
+                  label="Skills:"            // drawn before the current value
+                  options={[
+                    { value: 'e', label: 'select a skill to run...' },
+                    { value: '/extjs-upgrade', label: '/extjs-upgrade' },
+                    { value: '/extjs-create', label: '/extjs-create' },
+                    { value: '/extjs-publish', label: '/extjs-publish' },
+                    { value: '/reext-migrate', label: '/reext-migrate' },
+                    { value: '/reext-create', label: '/reext-create' },
+                    { value: '/design-system-create', label: '/design-system-create' },
+                    { value: '/design-artifact-sales', label: '/design-artifact-sales' },
+                    { value: '/design-artifact-leads', label: '/design-artifact-leads' },
+                  ]}
+                  value={current}                // which option shows as selected
+                  autoFocus                      // optional: focus starts here
+                  onSelect={(value, e) => {
+                    $.ui.log(`Skill selected: ${value}`)
+                    update($, envAtom, () => value)
+                  }}
+                />
+              </Box>
+              <Button key="run-skill" label="run skill" onPress={() => {
+                //$.ui.log(`run skill ${current}`)
+                current === 'e'
+                  ? $.ui.log('Select a skill first')
+                  : $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
+              }} />
+            </Box>
           </Box>
 
 
@@ -952,8 +947,8 @@ export const register: Register = on => {
         if (dropped.length > 0) $.ui.log(`expander props: dropped ${dropped.join(', ')}`)
         const { Svg, Image } = ui as { Svg?: any; Image?: any }
         const header = e.surface === 'desktop'
-          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha" version={await versionString($)} />
-          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha" version={await versionString($)} />
+          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
+          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
         return (
           <Box flexDirection="column">
             <Box flexDirection="row">

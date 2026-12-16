@@ -152,6 +152,8 @@ description: Determines Ext JS project details within a repository or workspace,
 
 
 #### If `<projectType>` = `custom` (Custom application)
+* confirm a file named custom-project.md in `<rootPath>`
+* if custom-project.md does not exist, then stop the skill and report to the user that custom-project.md is missing.
 * create a v8 folder in `<rootPath>` and refer to it as `<targetV8Root>`
 * copy entire `<sourceRoot>` to `<targetV8Root>` and include all files and folders
 * Follow the steps in `custom-project.md` in `<rootPath>`.
