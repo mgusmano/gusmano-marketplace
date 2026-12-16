@@ -245,7 +245,6 @@ export const register: Register = on => {
           <Button key="top" label="go to top" onPress={() => $.ui.scroll({ in: PANE, to: 'start' }).catch(err => doError($, err))} />
         </Box>
       )
-
       if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode') {
         const ui = $.ui.resolve(e)
         const { Box, Text, Button } = ui
@@ -271,11 +270,9 @@ export const register: Register = on => {
           </Box>
         )
       }
-
       if (e.surface === 'mobile') {
         return (<Text>mobile not yet supported</Text>)
       }
-
       return next(e)
     }
     catch (error) {
