@@ -8,7 +8,7 @@ import { Header } from './header'
 import { LOGO_PNG, LOGO_SVG, versionString } from '../common'
 
 const PANE = 'sencha-tree'
-const TITLE = 'Files'
+const TITLE = 'Tree'
 
 // How often the open folders are listed again, and how long a finished
 // edit keeps rippling before it settles to a green dot.

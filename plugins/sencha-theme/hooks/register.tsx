@@ -34,15 +34,7 @@ const { theme: senchaTheme, problems: senchaProblems } = makeColors({
         'surface-3': '#11202e',
         'text-primary': '#f2f6f8',
         'text-secondary': '#c9d6de',
-        'text-muted': '#8fa6b2',
-
-        // 'surface-0': '#010b11',
-        // 'surface-1': '#031520',
-        // 'surface-2': '#06202e',
-        // 'surface-3': '#06202e',
-        // 'text-primary': '#f2f6f8',
-        // 'text-secondary': '#c9d6de',
-        // 'text-muted': '#8fa6b2',
+        'text-muted': '#8fa6b2'
       },
     },
   },
@@ -53,6 +45,26 @@ const SENCHA_LOOK: ThemeSetArgs = {
     glass: { blur: 0, tint: '#072D40', opacity: 0.0 }
   },
   colors: senchaTheme
+}
+
+// A theme only draws on an attached desktop or mobile client. Until one attaches,
+// the theme is held and applied on the first turn after a surface appears.
+let themeDrawn = false
+
+async function hasSurface($: any): Promise<boolean> {
+  try {
+    return (await $.session.surfaces()).length > 0
+  } catch {
+    return false
+  }
+}
+
+async function applyTheme($: any): Promise<void> {
+  const set = await $.theme.set(SENCHA_LOOK)
+  themeDrawn = set.isDrawn === true
+  if (!set.isDrawn) {
+    $.ui.status(set.reason)
+  }
 }
 
 export const register: Register = on => {
@@ -73,17 +85,28 @@ export const register: Register = on => {
   // }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('session.start', async ($, e, next) => {
-    if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
+    //$.ui.log(`session.start ${JSON.stringify(e)}`)
+    //if (e.surface === 'vscode') return next(e)
+    //if (e.surface === null) return next(e)
+    //if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
     const unpainted = senchaProblems.find(line => line.startsWith("Desktop won't paint"))
     if (unpainted !== undefined) {
       $.ui.toast(unpainted)
     }
-    const set = await $.theme.set(SENCHA_LOOK)
-    if (!set.isDrawn) {
-      $.ui.status(set.reason)
+    if (!(await hasSurface($))) {
+      //$.ui.status('Sencha theme waiting for a desktop or mobile client')
+      return next(e)
     }
+    await applyTheme($)
     return next(e)
   })
+
+  on('turn.start', async ($, e, next) => {
+    if (!themeDrawn && (await hasSurface($))) {
+      await applyTheme($)
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
     if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)

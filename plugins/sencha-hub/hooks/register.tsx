@@ -16,7 +16,6 @@ import { renderCommandOutput, renderToolProgress } from './helpers/render'
 import { commandSencha } from './commands/commandSencha'
 import { commandCallit } from './commands/commandCallit'
 import { commandAsk } from './commands/commandAsk'
-import type { ButtonProps } from './components/button'
 import type { ExpanderProps } from './components/expander'
 import { HoverHint } from './components/hoverhint'
 import { Header } from './components/header'
@@ -115,7 +114,7 @@ const hasSurface = async ($: EngineInterface): Promise<boolean> => {
 const openSenchaPane = async ($: EngineInterface): Promise<void> => {
   if (!(await hasSurface($))) return
 
-  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha Hub', columns: 320 }
+  const pane: PaneOpenArgs = { id: PANE, title: 'Steps', columns: 320 }
   try {
     await $.ui.open(pane)
   } catch {
@@ -534,13 +533,6 @@ export const register: Register = on => {
   //   return next(e)
   // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'add-section' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await addSection($)
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
-
   // on('ui.message', { element: 'add-item-latest' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
   //   if ((e.data as { press?: boolean }).press === true) {
   //     await addItemToLatestSection($)
@@ -713,8 +705,8 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e);
     const { Box, Text } = ui;
     const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
-    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Hub" version={await versionString($)} />
-    const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Hub" version={await versionString($)} />
+    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Steps" version={await versionString($)} />
+    const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Steps" version={await versionString($)} />
     let header;
     let rowMarginTop;
     let rowMarginBottom;
@@ -909,38 +901,41 @@ export const register: Register = on => {
     const { Box, Text } = $.ui.resolve(e)
     try {
       const allExpanded = sections().length > 0 && sections().every(s => s.expanded)
-      const top = (Client: any, surface: RenderSurface) => (
+      const top = (Button: any) => (
         <Box flexDirection="row" marginTop={1}>
-          <Client key="bottom" module="./components/button.tsx" props={{ id: 'bottom', label: 'go to bottom', dim: false, surface, place: 'pane', hint: 'go to the bottom of the panel' } satisfies ButtonProps} />
-          <Client key="clear" module="./components/button.tsx" props={{ id: 'clear', label: 'clear', dim: false, surface, place: 'pane', hint: 'Clear All Steps' } satisfies ButtonProps} />
+          <Button key="bottom" label="go to bottom" onPress={() => $.ui.scroll({ in: PANE, to: 'end' }).catch(err => doError($, err))} />
+          <Button key="clear" label="clear" onPress={() => clearAll($).catch(err => doError($, err))} />
           <Box flexGrow={1} />
-          <Client key="close" module="./components/button.tsx" props={{ id: 'close', label: 'close', dim: false, surface, place: 'pane', hint: 'Close' } satisfies ButtonProps} />
+          <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />
         </Box>
       )
-      const test = (Client: any, surface: RenderSurface) => (
+      const test = (Button: any) => (
         <Box flexDirection="row" marginTop={1}>
-          <Client key="test" module="./components/button.tsx" props={{ id: 'test', label: 'Test', dim: false, surface, place: 'pane', hint: 'Add 10 test sections' } satisfies ButtonProps} />
-          <Client key="add-section" module="./components/button.tsx" props={{ id: 'add-section', label: 'Add Section', dim: false, surface, place: 'pane', hint: 'Add Section' } satisfies ButtonProps} />
-          <Client key="add-item-latest" module="./components/button.tsx" props={{ id: 'add-item-latest', label: 'Add Item to Latest Section', dim: false, surface, place: 'pane', hint: 'Add Item' } satisfies ButtonProps} />
-          <Client key="toggle" module="./components/button.tsx" props={{ id: 'toggle', label: allExpanded ? 'Collapse All' : 'Expand All', dim: false, surface, place: 'pane', hint: 'Toggle' } satisfies ButtonProps} />
+          <Button key="test" label="Test" onPress={() => runTests($).catch(err => doError($, err))} />
+          <Button key="add-section" label="Add Section" onPress={() => addSection($).catch(err => doError($, err))} />
+          <Button key="add-item-latest" label="Add Item to Latest Section" onPress={() => addItemToLatestSection($).catch(err => doError($, err))} />
+          <Button key="toggle" label={allExpanded ? 'Collapse All' : 'Expand All'} onPress={() => {
+            const all = sections().length > 0 && sections().every(s => s.expanded)
+            return (all ? collapseAll($) : expandAll($)).catch(err => doError($, err))
+          }} />
         </Box>
       )
-      const bottom = (Client: any, surface: RenderSurface) => (
+      const bottom = (Button: any) => (
         <Box flexDirection="row" marginTop={1}>
-          <Client key="top" module="./components/button.tsx" props={{ id: 'top', label: 'go to top', dim: false, surface, place: 'pane', hint: 'go to the top of the panel' } satisfies ButtonProps} />
+          <Button key="top" label="go to top" onPress={() => $.ui.scroll({ in: PANE, to: 'start' }).catch(err => doError($, err))} />
         </Box>
       )
 
       if (e.surface === 'desktop' || e.surface === 'terminal') {
         const ui = $.ui.resolve(e)
-        const { Box, Text, Client } = ui
+        const { Box, Text, Client, Button } = ui
         const dropped: string[] = []
         const expander = expanderProps(dropped)
         if (dropped.length > 0) $.ui.log(`expander props: dropped ${dropped.join(', ')}`)
         const { Svg, Image } = ui as { Svg?: any; Image?: any }
         const header = e.surface === 'desktop'
-          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Hub" version={await versionString($)} />
-          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Hub" version={await versionString($)} />
+          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Steps" version={await versionString($)} />
+          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Steps" version={await versionString($)} />
         return (
           <Box flexDirection="column">
             <Box flexDirection="row">
@@ -948,12 +943,12 @@ export const register: Register = on => {
               <Box marginLeft={2}><HoverHint Box={Box} Text={Text} hint={hoverHints.pane} /></Box>
             </Box>
             <Box marginTop={1}><Text color="cyan" dimColor>{`session: ${sessionId}`}</Text></Box>
-            {top(Client, e.surface)}
-            {test(Client, e.surface)}
+            {top(Button)}
+            {test(Button)}
             <Box marginTop={1}><Text color="yellow" italic>STEPS</Text></Box>
             {dropped.length > 0 ? <Box marginTop={1}><Text color="error">{`expander props: dropped ${dropped.join(', ')}`}</Text></Box> : null}
             <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} />
-            {bottom(Client, e.surface)}
+            {bottom(Button)}
           </Box>
         )
       }
