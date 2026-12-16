@@ -21,6 +21,11 @@
       "description": "A side pane that opens with the Sencha icon at its top"
     },
     {
+      "name": "sencha-theme",
+      "source": "./plugins/sencha-theme",
+      "description": "A Claude theme that matches the Sencha IDE"
+    },
+    {
       "name": "reext",
       "source": "./plugins/reext",   
       "description": "A plugin that allows you to create a new Sencha ReExt Application"
