@@ -485,53 +485,53 @@ export const register: Register = on => {
     on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     on('ui.render', { component: 'UserMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
   }
-  // Any button that reports hover: its hint shows in the status bar and in the spot for its place.
-  on('ui.message', async ($, e, next) => {
-    //$.ui.log('ui.message')
-    // the expander posts its tree as text (components/expander.tsx, `debug`); only the hooks can log it
-    const debug = (e.data as { debug?: unknown } | undefined)?.debug
-    //if (typeof debug === 'string') $.ui.log(`mjg expander tree: ${debug}`)
-    const data = e.data as { over?: boolean; hint?: string; place?: 'above' | 'pane' } | undefined
-    if (data?.over === undefined || data.place === undefined) return next(e)
-    const hint = data.over ? data.hint : undefined
-    hoverHints = { ...hoverHints, [data.place]: hint }
-    $.ui.invalidate('ui.render')
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // // Any button that reports hover: its hint shows in the status bar and in the spot for its place.
+  // on('ui.message', async ($, e, next) => {
+  //   //$.ui.log('ui.message')
+  //   // the expander posts its tree as text (components/expander.tsx, `debug`); only the hooks can log it
+  //   const debug = (e.data as { debug?: unknown } | undefined)?.debug
+  //   //if (typeof debug === 'string') $.ui.log(`mjg expander tree: ${debug}`)
+  //   const data = e.data as { over?: boolean; hint?: string; place?: 'above' | 'pane' } | undefined
+  //   if (data?.over === undefined || data.place === undefined) return next(e)
+  //   const hint = data.over ? data.hint : undefined
+  //   hoverHints = { ...hoverHints, [data.place]: hint }
+  //   $.ui.invalidate('ui.render')
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   // Every $.ui.log line passes here before it is written. Left as is, each line goes where it was sent:
   // next({ ...e, to: 'debug' }) keeps a line out of the transcript, and returning without next drops it.
   //on('ui.log', ($, e, next) => next(e)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  // expander messages
-  on('ui.message', { element: 'expander' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    const data = e.data as {
-      log?: string
-      toggle?: { section: string; open: boolean }
-      scroll?: { section: string; offset: number }
-    }
-    if (data?.log !== undefined) {
-      //$.ui.log(data.log)
-      return next(e)
-    }
-    if (data?.toggle) {
-      await toggleSection($, data.toggle.section, data.toggle.open)
-      return { props: expanderProps() }
-    }
-    if (data?.scroll) {
-      scrollSection(data.scroll.section, data.scroll.offset)
-      return { props: expanderProps() }
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // // expander messages
+  // on('ui.message', { element: 'expander' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   const data = e.data as {
+  //     log?: string
+  //     toggle?: { section: string; open: boolean }
+  //     scroll?: { section: string; offset: number }
+  //   }
+  //   if (data?.log !== undefined) {
+  //     //$.ui.log(data.log)
+  //     return next(e)
+  //   }
+  //   if (data?.toggle) {
+  //     await toggleSection($, data.toggle.section, data.toggle.open)
+  //     return { props: expanderProps() }
+  //   }
+  //   if (data?.scroll) {
+  //     scrollSection(data.scroll.section, data.scroll.offset)
+  //     return { props: expanderProps() }
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  // test messages
-  on('ui.message', { element: 'test' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      void runTests($).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // // test messages
+  // on('ui.message', { element: 'test' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     void runTests($).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.message', { element: 'add-section' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
     if ((e.data as { press?: boolean }).press === true) {
@@ -540,184 +540,180 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'add-item-latest' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await addItemToLatestSection($)
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'add-item-latest' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await addItemToLatestSection($)
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'toggle' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      const all = sections().length > 0 && sections().every(s => s.expanded)
-      if (all) await collapseAll($)
-      else await expandAll($)
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'toggle' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     const all = sections().length > 0 && sections().every(s => s.expanded)
+  //     if (all) await collapseAll($)
+  //     else await expandAll($)
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
 
-  // AbovePrompt messages
-  on('ui.message', { element: 'design-system-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'design-system-create', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // // AbovePrompt messages
+  // on('ui.message', { element: 'design-system-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'design-system-create', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'design-artifact-sales' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'design-artifact-sales', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'design-artifact-sales' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'design-artifact-sales', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'design-artifact-leads' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'design-artifact-leads', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'design-artifact-leads' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'design-artifact-leads', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'extjs-upgrade' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'extjs-upgrade', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'extjs-upgrade' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'extjs-upgrade', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'extjs-dependency-report' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'extjs-dependency-report', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'extjs-dependency-report' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'extjs-dependency-report', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'extjs-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'extjs-create', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'extjs-create' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'extjs-create', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'extjs-publish' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'extjs-publish', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'extjs-publish' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'extjs-publish', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'sencha' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await commandSencha($).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'sencha' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await commandSencha($).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'delete-v8' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      const answer = await $.ui.ask('Are you sure you want to delete V8?', ['Delete', 'Cancel']).catch(() => undefined)
-      if (answer !== 'Delete') return next(e)
-      await $.process.run(['rm', '-rf', 'v8'])
-        .then(({ exitCode, stderr }) => {
-          if (exitCode === 0) $.ui.toast('v8 folder deleted')
-          else $.ui.toast(`delete v8 failed: ${stderr.trim()}`)
-        })
-        .catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'delete-v8' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     const answer = await $.ui.ask('Are you sure you want to delete V8?', ['Delete', 'Cancel']).catch(() => undefined)
+  //     if (answer !== 'Delete') return next(e)
+  //     await $.process.run(['rm', '-rf', 'v8'])
+  //       .then(({ exitCode, stderr }) => {
+  //         if (exitCode === 0) $.ui.toast('v8 folder deleted')
+  //         else $.ui.toast(`delete v8 failed: ${stderr.trim()}`)
+  //       })
+  //       .catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'copy-band' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      const text = await footerText($)
-      await $.ui.copy({ text, surface: e.surface })
-        .then(result => { if (!result.isCopied) $.ui.toast(`copy failed: ${result.reason}`) })
-        .catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'copy-band' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     const text = await footerText($)
+  //     await $.ui.copy({ text, surface: e.surface })
+  //       .then(result => { if (!result.isCopied) $.ui.toast(`copy failed: ${result.reason}`) })
+  //       .catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'prompt' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.command.run({ command: 'prompt', args: '' })
-        .catch(err => {
-          doError($, err)
-          $.ui.toast(`could not run /prompt: ${err instanceof Error ? err.message : String(err)}`)
-        })
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'prompt' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.command.run({ command: 'prompt', args: '' })
+  //       .catch(err => {
+  //         doError($, err)
+  //         $.ui.toast(`could not run /prompt: ${err instanceof Error ? err.message : String(err)}`)
+  //       })
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'open-files' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.command.run({ command: 'file-tree', args: '' })
-        .catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'open-files' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.command.run({ command: 'file-tree', args: '' })
+  //       .catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'toggle-santa' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      isSantaShown = !isSantaShown
-      await $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' })
-        .catch(err => doError($, err))
-      $.ui.invalidate('ui.render')
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'toggle-santa' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     isSantaShown = !isSantaShown
+  //     await $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' })
+  //       .catch(err => doError($, err))
+  //     $.ui.invalidate('ui.render')
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'toggle-snow' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      isSnowShown = !isSnowShown
-      await $.command.run({ command: 'snow', args: isSnowShown ? 'show' : 'hide' })
-        .catch(err => doError($, err))
-      $.ui.invalidate('ui.render')
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'toggle-snow' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     isSnowShown = !isSnowShown
+  //     await $.command.run({ command: 'snow', args: isSnowShown ? 'show' : 'hide' })
+  //       .catch(err => doError($, err))
+  //     $.ui.invalidate('ui.render')
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'toggle-logo' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      isLogoShown = !isLogoShown
-      $.ui.invalidate('ui.render')
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'toggle-logo' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     isLogoShown = !isLogoShown
+  //     $.ui.invalidate('ui.render')
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'reext-migrate' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await openWorkflowPanes($)
-      await $.command.run({ command: 'reext-migrate', args: '' }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'reext-migrate' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await openWorkflowPanes($)
+  //     await $.command.run({ command: 'reext-migrate', args: '' }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'help' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'help' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const footer = await footerText($)
-
     const ui = $.ui.resolve(e);
     const { Box, Text } = ui;
-    //const { Svg, Image } = ui as { Svg?: any; Image?: any }
-
     const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
     const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
     const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
-
     let header;
     let rowMarginTop;
     let rowMarginBottom;
@@ -770,11 +766,7 @@ export const register: Register = on => {
               <Button key="help" label="about" onPress={() => $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err))} />
             </Box>
           </Box>
-
-
-
           <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
-
             <Box>
               <Box width={27} marginRight={0.5}>
                 <Select
@@ -807,8 +799,6 @@ export const register: Register = on => {
               }} />
             </Box>
           </Box>
-
-
           {/* <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
             <Button key="design-system-create" label="/design-system-create" onPress={runSkill('design-system-create')} />
             <Button key="design-artifact-sales" label="/design-artifact-sales" onPress={runSkill('design-artifact-sales')} />
@@ -830,7 +820,6 @@ export const register: Register = on => {
           <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
             <Button key="open-sencha" label="Steps" onPress={async () => await commandSencha($).catch(err => doError($, err))} />
             <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
-
             <Box flexGrow={1}></Box>
             <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
           </Box>
