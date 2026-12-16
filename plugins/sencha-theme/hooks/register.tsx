@@ -57,13 +57,13 @@ const SENCHA_LOOK: ThemeSetArgs = {
 
 export const register: Register = on => {
 
-  on('plugin.register', async ($, e, next) => {
-    const set = await $.theme.set(SENCHA_LOOK)
-    if (!set.isDrawn) {
-      $.ui.status('reason: ' + set.reason)
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('plugin.register', async ($, e, next) => {
+  //   const set = await $.theme.set(SENCHA_LOOK)
+  //   if (!set.isDrawn) {
+  //     $.ui.status('reason: ' + set.reason)
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   // on('theme.set', async ($, e, next) => {
   //   //activeTheme = { ...e }
@@ -73,7 +73,7 @@ export const register: Register = on => {
   // }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('session.start', async ($, e, next) => {
-    //$.ui.log('session.start')
+    if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
     const unpainted = senchaProblems.find(line => line.startsWith("Desktop won't paint"))
     if (unpainted !== undefined) {
       $.ui.toast(unpainted)

@@ -774,7 +774,7 @@ export const register: Register = on => {
           <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
 
             <Box>
-              <Box width={27}>
+              <Box width={27} marginRight={0.5}>
                 <Select
                   key="skill"                      // the element's address; e.element at ui.select
                   label="Skills:"            // drawn before the current value
@@ -792,7 +792,7 @@ export const register: Register = on => {
                   value={current}                // which option shows as selected
                   autoFocus                      // optional: focus starts here
                   onSelect={(value, e) => {
-                    $.ui.log(`Skill selected: ${value}`)
+                    //$.ui.log(`Skill selected: ${value}`)
                     update($, envAtom, () => value)
                   }}
                 />
