@@ -7,7 +7,7 @@ import { clipDiff, unifiedDiff } from './diff'
 import { Header } from './header'
 import { LOGO_PNG, LOGO_SVG, versionString } from '../common'
 
-const PANE = 'file-tree'
+const PANE = 'sencha-tree'
 const TITLE = 'Files'
 
 // How often the open folders are listed again, and how long a finished
@@ -32,19 +32,19 @@ const MAX_SHELL_FILES = 200
 // The file a streaming Edit/Write call names, once its string has closed.
 const PATH_RE = /"(?:file_path|notebook_path)"\s*:\s*"((?:[^"\\]|\\.)*)"/
 
-const activity = atom({ plugin: 'file-tree', key: 'activity' } as const, [], { shape: 'activity-1' })
-const changed = atom({ plugin: 'file-tree', key: 'changed' } as const, [], { shape: 'paths-1' })
+const activity = atom({ plugin: 'sencha-tree', key: 'activity' } as const, [], { shape: 'activity-1' })
+const changed = atom({ plugin: 'sencha-tree', key: 'changed' } as const, [], { shape: 'paths-1' })
 // These root folders start closed; every other folder is shown open.
-const closed = atom({ plugin: 'file-tree', key: 'closed' } as const, ['.claude', '.opencode', 'ext'], { shape: 'paths-2' })
-const rev = atom({ plugin: 'file-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
-const selected = atom({ plugin: 'file-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
+const closed = atom({ plugin: 'sencha-tree', key: 'closed' } as const, ['.claude', '.opencode', 'ext'], { shape: 'paths-2' })
+const rev = atom({ plugin: 'sencha-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
+const selected = atom({ plugin: 'sencha-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
 // Edited files the person has switched to show in full, rather than as a diff.
-const entireFile = atom({ plugin: 'file-tree', key: 'entireFile' } as const, [], { shape: 'paths-1' })
+const entireFile = atom({ plugin: 'sencha-tree', key: 'entireFile' } as const, [], { shape: 'paths-1' })
 // The folder the pane shows, fixed when the session starts. Only this folder is listed,
 // even if the session's working folder moves (a shell `cd`, or a folder a command creates).
-const pinned = atom({ plugin: 'file-tree', key: 'pinned' } as const, [], { shape: 'paths-1' })
+const pinned = atom({ plugin: 'sencha-tree', key: 'pinned' } as const, [], { shape: 'paths-1' })
 // Kept in an atom, not a module variable: a reload of the plugin's code empties module variables.
-const baselines = atom({ plugin: 'file-tree', key: 'baselines' } as const, [] as Baseline[], { shape: 'baselines-1' })
+const baselines = atom({ plugin: 'sencha-tree', key: 'baselines' } as const, [] as Baseline[], { shape: 'baselines-1' })
 // Baselines larger than this are not kept, so the diff falls back to git.
 const MAX_BASELINE_CHARS = 1_000_000
 // Most characters of a file the pane draws; the Code element draws up to 100,000.
@@ -317,7 +317,7 @@ export const register: Register = on => {
     const start = await cwd($)
     await update($, pinned, () => [start])
     await $.command.register({
-      name: 'file-tree',
+      name: 'sencha-tree',
       description: 'Show the project file tree in a side pane',
     })
     void openPane($)
@@ -326,12 +326,12 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'file-tree' }, async $ => {
+  on('command.run', { command: 'sencha-tree' }, async $ => {
     listings.clear()
     await update($, rev, n => n + 1)
     const isOpen = await openPane($)
     startPolling($)
-    return { text: isOpen ? 'File tree pane opened.' : 'No window is attached to this session, so the file tree pane cannot be shown.' }
+    return { text: isOpen ? 'Sencha Tree pane opened' : 'No window is attached to this session, so the file tree pane cannot be shown.' }
   })
 
   // While the model streams an Edit/Write call, show its file as soon as the
@@ -630,9 +630,9 @@ export const register: Register = on => {
                 {view.current === null
                   ? <Text dimColor>The file could not be read.</Text>
                   : diffBody(view.current.length > MAX_SHOWN_CHARS ? view.current.slice(0, MAX_SHOWN_CHARS) : view.current, 'source')}
-                {view.current !== null && view.current.length > MAX_SHOWN_CHARS && (
-                  <Text dimColor>File too long to show in full; the first part is shown.</Text>
-                )}
+                {view.current !== null && view.current.length > MAX_SHOWN_CHARS
+                  ? <Text dimColor>File too long to show in full; the first part is shown.</Text>
+                  : ''}
               </>
             )}
             {!view.isCreated && !showFile && view.base !== undefined && <Text dimColor>Compared with {view.base}</Text>}
@@ -647,7 +647,9 @@ export const register: Register = on => {
             )}
             {!view.isCreated && !showFile && clipped !== undefined && clipped.text !== '' && (
               <>
-                {clipped.isClipped && <Text dimColor>Diff too long to show in full; the first changes are shown.</Text>}
+                {clipped.isClipped
+                  ? <Text dimColor>Diff too long to show in full; the first changes are shown.</Text>
+                  : ''}
                 {diffBody(clipped.text, 'diff')}
               </>
             )}

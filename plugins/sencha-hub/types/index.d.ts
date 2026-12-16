@@ -26,7 +26,7 @@ export type Message = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'sencha': {
+    'sencha-hub': {
       // lines: { name: string }[];
       // history: Message[];
       // run: UpgradeRun; 
@@ -36,7 +36,7 @@ declare module 'claude-code' {
       tokens: number | null
       window: number | null
       cost: number | null
-      env: string | null
+      skill: string | null
     }
   }
   // The extjs-tools server is this mod's own, so it is never connected when the
@@ -55,6 +55,12 @@ declare module 'claude-code' {
     }
     'mcp__plugin_sencha_extjs-tools__test-global-get': {
       name?: string
+    }
+    'mcp__plugin_sencha_extjs-tools__sencha-app-watch': {
+      cwd?: string
+    }
+    'mcp__plugin_sencha_extjs-tools__extjs-lint-test': {
+      cwd?: string
     }
   }
 }

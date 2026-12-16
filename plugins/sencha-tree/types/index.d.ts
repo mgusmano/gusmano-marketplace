@@ -14,7 +14,7 @@ export type Baseline = { path: string; text: string | null }
 
 declare module 'claude-code' {
   interface PluginState {
-    'file-tree': {
+    'sencha-tree': {
       // files with something happening to them now, one entry per file
       activity: Shaped<Activity[]>
       // files edited this session, most recent last
@@ -23,6 +23,10 @@ declare module 'claude-code' {
       closed: Shaped<Paths>
       // the edited file the diff pane shows, if any
       selected: Shaped<Paths>
+      // edited files the person has switched to show in full, rather than as a diff
+      entireFile: Shaped<Paths>
+      // the folder the pane shows, fixed when the session starts
+      pinned: Shaped<Paths>
       // each edited file's text from before this session first changed it
       baselines: Shaped<Baseline[]>
       // bumped when the disk changed, so the pane redraws

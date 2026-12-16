@@ -2,7 +2,6 @@ import { addSection } from '../helpers/sections'
 import { PANE } from '../helpers'
 
 export async function commandSencha($: any): Promise<{ text: string }> {
-  $.ui.log('in commandSencha')
   const message = `command 'sencha' executed.`
   await addSection($, 'command.run', message)
   // No surface attached (bare -p run): ui.open may never settle, so check first

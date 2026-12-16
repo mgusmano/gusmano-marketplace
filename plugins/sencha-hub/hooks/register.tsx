@@ -39,11 +39,11 @@ const senchaLogoScene = (logo: string, isShown: boolean) =>
   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100%" height="100%" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid meet" pointer-events="none"><g opacity="${isShown ? WATERMARK_OPACITY : 0}" transform="translate(358 330) scale(8.5)">${logo}</g></svg>`
 
 export type Fill = number | null
-const percentAtom = atom({ plugin: 'sencha', key: 'percent' } as const, null)
-const tokensAtom = atom({ plugin: 'sencha', key: 'tokens' } as const, null)
-const windowAtom = atom({ plugin: 'sencha', key: 'window' } as const, null)
-const costAtom = atom({ plugin: 'sencha', key: 'cost' } as const, null)
-const envAtom = atom({ plugin: 'sencha', key: 'env' } as const, 'e')
+const percentAtom = atom({ plugin: 'sencha-hub', key: 'percent' } as const, null)
+const tokensAtom = atom({ plugin: 'sencha-hub', key: 'tokens' } as const, null)
+const windowAtom = atom({ plugin: 'sencha-hub', key: 'window' } as const, null)
+const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null)
+const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 
 let isExtJSUpgrade = false;
 
@@ -123,20 +123,20 @@ const openSenchaPane = async ($: EngineInterface): Promise<void> => {
   }
 }
 
-const openFilesPane = async ($: EngineInterface): Promise<void> => {
-  if (!(await hasSurface($))) return
+// const openFilesPane = async ($: EngineInterface): Promise<void> => {
+//   if (!(await hasSurface($))) return
 
-  try {
-    await $.command.run({ command: 'file-tree', args: '' })
-  } catch {
-    // The file-tree plugin may not be installed in this session.
-  }
-}
+//   try {
+//     await $.command.run({ command: 'sencha-tree', args: '' })
+//   } catch {
+//     // The file-tree plugin may not be installed in this session.
+//   }
+// }
 
-const openSidePanes = async ($: EngineInterface): Promise<void> => {
-  await openFilesPane($)
-  await openSenchaPane($)
-}
+// const openSidePanes = async ($: EngineInterface): Promise<void> => {
+//   await openFilesPane($)
+//   await openSenchaPane($)
+// }
 
 // const openWorkflowPanes = async ($: EngineInterface): Promise<void> => {
 //   await openFilesPane($)
@@ -181,8 +181,8 @@ export const register: Register = on => {
     sessionCwd = e.cwd
     sessionId = await $.session.id()
     setSessionTag(sessionId)
-    await $.command.register({ name: 'sencha', description: 'open the Sencha side pane' })
-    await $.command.register({ name: 'show-pane', description: 'show the Sencha pane' })
+    await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
+    //await $.command.register({ name: 'show-pane', description: 'show the Sencha pane' })
     await $.command.register({ name: 'callit', description: 'call a tool' })
     await $.command.register({ name: 'ask', description: 'ask example' })
 
@@ -245,13 +245,13 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('command.run', { command: 'sencha' }, async $ => commandSencha($)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  on('command.run', { command: 'sencha-hub' }, async $ => commandSencha($)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   //on('command.run', { command: 'show-pane' }, async $ => commandSencha($)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('command.run', { command: 'show-pane' }, async ($) => {
-    // $.ui.log('command.run show-pane');
-    return commandSencha($);
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('command.run', { command: 'show-pane' }, async ($) => {
+  //   // $.ui.log('command.run show-pane');
+  //   return commandSencha($);
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -749,12 +749,12 @@ export const register: Register = on => {
         marginBottom = 1
       }
 
-      const runSkill = (name: string) => async () => {
-        //await openWorkflowPanes($)
-        await $.command.run({ command: name, args: '' }).catch(err => doError($, err))
-      }
+      // const runSkill = (name: string) => async () => {
+      //   //await openWorkflowPanes($)
+      //   await $.command.run({ command: name, args: '' }).catch(err => doError($, err))
+      // }
 
-      const current = (await read($, envAtom)) ?? 'e';
+      const current = (await read($, skillAtom)) ?? 'e';
 
       return (
         <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
@@ -784,11 +784,11 @@ export const register: Register = on => {
                     { value: '/design-artifact-sales', label: '/design-artifact-sales' },
                     { value: '/design-artifact-leads', label: '/design-artifact-leads' },
                   ]}
-                  value={current}                // which option shows as selected
-                  autoFocus                      // optional: focus starts here
-                  onSelect={(value, e) => {
+                  value={current} 
+                  autoFocus
+                  onSelect={(value: any, e: any) => {
                     //$.ui.log(`Skill selected: ${value}`)
-                    update($, envAtom, () => value)
+                    update($, skillAtom, () => value)
                   }}
                 />
               </Box>
