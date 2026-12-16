@@ -820,7 +820,7 @@ export const register: Register = on => {
           </Box> */}
           <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
             <Button key="open-sencha" label="Steps" onPress={async () => await commandSencha($).catch(err => doError($, err))} />
-            <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
+            <Button key="sencha-tree" label="Tree" onPress={() => $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))} />
             <Box flexGrow={1}></Box>
             <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
           </Box>
