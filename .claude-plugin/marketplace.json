@@ -16,6 +16,11 @@
       "description": "A side pane that opens with the Sencha icon at its top"
     },
     {
+      "name": "sencha-steps",
+      "source": "./plugins/sencha-steps",
+      "description": "Shows each turn's steps in a side pane; opened from the Sencha Hub's Steps button"
+    },
+    {
       "name": "sencha-theme",
       "source": "./plugins/sencha-theme",
       "description": "A Claude theme that matches the Sencha IDE"

@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { doError } from './helpers'
+import { doError } from '../common'
 
 // Examples of the lifecycle hooks a plugin can handle: session, turn and tool.
 // Not wired into register.tsx. To use one, call registerHookExamples(on) from

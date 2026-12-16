@@ -49,7 +49,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
     const { clock, registered, opened } = world(on)
     await $.session.start({ cwd: '/tmp', surface, isInteractive: true })
     await clock.settle()
-    expect(registered, 'commands').toEqual(['sencha', 'show-pane', 'callit', 'ask'])
+    expect(registered, 'commands').toEqual(['sencha-steps'])
     expect(opened, 'Sencha side panel opens on startup').toEqual(['sencha'])
     const ui = await $.ui.mount({ plugin: 'sencha', surface, component: 'Pane', requestId: PANE, props })
     await clock.settle()

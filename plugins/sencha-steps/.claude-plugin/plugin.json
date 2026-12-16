@@ -1,0 +1,13 @@
+{
+  "name": "sencha-steps",
+  "version": "0.0.123",
+  "description": "Shows each turn's steps (prompts, tool calls, subagents, timings) in a Sencha side pane",
+  "displayName": "Sencha Steps",
+  "license": "MIT",
+  "author": {
+    "name": "Marc Gusmano",
+    "email": "mgusmano@yahoo.com",
+    "url": "https://github.com/mgusmano/gusmano-marketplace"
+  },
+  "icon": "./.claude-plugin/icon.png"
+}

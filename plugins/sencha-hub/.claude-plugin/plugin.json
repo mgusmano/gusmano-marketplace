@@ -1,6 +1,6 @@
 {
   "name": "sencha-hub",
-  "version": "0.0.122",
+  "version": "0.0.123",
   "description": "Sencha Claude Code Mod",
   "displayName": "Sencha Hub",
   "types": "./types/index.d.ts",
