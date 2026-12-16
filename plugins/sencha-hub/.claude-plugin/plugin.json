@@ -1,8 +1,8 @@
 {
-  "name": "sencha",
-  "version": "0.0.112",
+  "name": "sencha-hub",
+  "version": "0.0.113",
   "description": "Sencha Claude Code Mod",
-  "displayName": "Sencha",
+  "displayName": "Sencha Hub",
   "types": "./types/index.d.ts",
   "license": "MIT",
   "author": {

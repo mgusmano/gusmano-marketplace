@@ -113,10 +113,10 @@ test('toggleSection is an accordion: opening one closes the others', { timeoutMs
   await clearAll($)
   const one = await addSection($, 'one')
   const two = await addSection($, 'two')
-  toggleSection(one, true)
-  toggleSection(two, true)
+  toggleSection($, one, true)
+  toggleSection($, two, true)
   expect(sections().map(s => [s.id, s.expanded]), 'only the last opened stays open').toEqual([[one, false], [two, true]])
-  toggleSection(two, false)
+  toggleSection($, two, false)
   expect(sections().map(s => s.expanded), 'collapse only the target').toEqual([false, false])
 })
 

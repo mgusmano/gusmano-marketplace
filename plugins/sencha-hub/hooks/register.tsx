@@ -115,7 +115,7 @@ const hasSurface = async ($: EngineInterface): Promise<boolean> => {
 const openSenchaPane = async ($: EngineInterface): Promise<void> => {
   if (!(await hasSurface($))) return
 
-  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha AI Hub', columns: 320 }
+  const pane: PaneOpenArgs = { id: PANE, title: 'Sencha   Hub', columns: 320 }
   try {
     await $.ui.open(pane)
   } catch {
@@ -396,6 +396,7 @@ export const register: Register = on => {
             : { tool: testGlobalGetTool, name: testGlobalGetName, since }
           // Explicit tool type: without it, the generic overload of $.tool.call infers its result type
           // from `never`, which hits TS2589 here.
+          // @ts-ignore
           const testGlobalGetResult: any = await $.tool.call<string>(args as never)
           const text = testGlobalGetResult?.result?.[0]?.text
           if (typeof text !== 'string') {
@@ -712,8 +713,8 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e);
     const { Box, Text } = ui;
     const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
-    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
-    const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
+    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha   Hub" version={await versionString($)} />
+    const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha   Hub" version={await versionString($)} />
     let header;
     let rowMarginTop;
     let rowMarginBottom;
@@ -938,8 +939,8 @@ export const register: Register = on => {
         if (dropped.length > 0) $.ui.log(`expander props: dropped ${dropped.join(', ')}`)
         const { Svg, Image } = ui as { Svg?: any; Image?: any }
         const header = e.surface === 'desktop'
-          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha AI Hub" version={await versionString($)} />
-          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha AI Hub" version={await versionString($)} />
+          ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha   Hub" version={await versionString($)} />
+          : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha   Hub" version={await versionString($)} />
         return (
           <Box flexDirection="column">
             <Box flexDirection="row">

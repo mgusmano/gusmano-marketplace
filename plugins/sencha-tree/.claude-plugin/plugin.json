@@ -1,0 +1,14 @@
+{
+  "name": "sencha-tree",
+  "version": "0.0.113",
+  "description": "Shows the project's file tree in a side pane and highlights each file while Claude edits it",
+  "types": "./types/index.d.ts",
+  "displayName": "Sencha Tree",
+  "license": "MIT",
+  "author": {
+    "name": "Marc Gusmano",
+    "email": "mgusmano@yahoo.com",
+    "url": "https://github.com/mgusmano/gusmano-marketplace"
+  },
+  "icon": "./.claude-plugin/icon.png"
+}

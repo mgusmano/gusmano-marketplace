@@ -1,5 +1,14 @@
 {
   "name": "sencha-theme",
-  "version": "0.0.112",
-  "description": "A Sencha-themed look for the desktop and mobile apps"
+  "version": "0.0.113",
+  "description": "A Sencha-themed look for the desktop and mobile apps",
+  "types": "./types/index.d.ts",
+  "displayName": "Sencha Theme",
+  "license": "MIT",
+  "author": {
+    "name": "Marc Gusmano",
+    "email": "mgusmano@yahoo.com",
+    "url": "https://github.com/mgusmano/gusmano-marketplace"
+  },
+  "icon": "./.claude-plugin/icon.png"
 }
