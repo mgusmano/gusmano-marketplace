@@ -394,10 +394,9 @@ export const register: Register = on => {
           const args: Record<string, unknown> = since === undefined
             ? { tool: testGlobalGetTool, name: testGlobalGetName }
             : { tool: testGlobalGetTool, name: testGlobalGetName, since }
-          // Typed as one plain signature: the generic overload of $.tool.call re-resolves the tool's
-          // result type from `never`, which is what hits TS2589 here.
-          const callTool = $.tool.call as unknown as (input: Record<string, unknown>) => Promise<any>
-          const testGlobalGetResult: any = await callTool(args)
+          // Explicit tool type: without it, the generic overload of $.tool.call infers its result type
+          // from `never`, which hits TS2589 here.
+          const testGlobalGetResult: any = await $.tool.call<string>(args as never)
           const text = testGlobalGetResult?.result?.[0]?.text
           if (typeof text !== 'string') {
             // show what came back, so a missing or odd response can be told apart from a parse error
