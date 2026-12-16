@@ -60,50 +60,40 @@ async function hasSurface($: any): Promise<boolean> {
 }
 
 async function applyTheme($: any): Promise<void> {
-  const set = await $.theme.set(SENCHA_LOOK)
-  themeDrawn = set.isDrawn === true
-  if (!set.isDrawn) {
-    $.ui.status(set.reason)
+  try {
+    const set = await $.theme.set(SENCHA_LOOK)
+    themeDrawn = set.isDrawn === true
+    if (!set.isDrawn) {
+      $.ui.status(set.reason)
+    }
+  }
+  catch (e) {
+    $.ui.log(`catch`)
   }
 }
 
 export const register: Register = on => {
 
-  // on('plugin.register', async ($, e, next) => {
-  //   const set = await $.theme.set(SENCHA_LOOK)
-  //   if (!set.isDrawn) {
-  //     $.ui.status('reason: ' + set.reason)
-  //   }
-  //   return next(e)
-  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
-
-  // on('theme.set', async ($, e, next) => {
-  //   //activeTheme = { ...e }
-  //   $.ui.log(`theme.set`)
-  //   //$.ui.log(`theme.set: ${JSON.stringify(e)}`)
-  //   return next({ ...e, backdrop: SENCHA_LOOK.backdrop, colors: SENCHA_LOOK.colors })
-  // }).catch(($, e, next) => { doError($, e, next); return next(e) })
-
   on('session.start', async ($, e, next) => {
-    //$.ui.log(`session.start ${JSON.stringify(e)}`)
-    //if (e.surface === 'vscode') return next(e)
-    //if (e.surface === null) return next(e)
-    //if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
     const unpainted = senchaProblems.find(line => line.startsWith("Desktop won't paint"))
     if (unpainted !== undefined) {
       $.ui.toast(unpainted)
     }
-    if (!(await hasSurface($))) {
-      //$.ui.status('Sencha theme waiting for a desktop or mobile client')
-      return next(e)
+    if ((await hasSurface($))) {
+      const surfaces = await $.session.surfaces();
+      if (surfaces.some((s: string) => s !== 'vscode')) {
+        await applyTheme($)
+      }
     }
-    await applyTheme($)
     return next(e)
-  })
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('turn.start', async ($, e, next) => {
     if (!themeDrawn && (await hasSurface($))) {
-      await applyTheme($)
+      const surfaces = await $.session.surfaces();
+      if (surfaces.some((s: string) => s !== 'vscode')) {
+        await applyTheme($)
+      }
     }
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
@@ -123,5 +113,20 @@ export const register: Register = on => {
       <Svg source={scene(logo)} alt="ReExt" isInteractive />
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  // on('plugin.register', async ($, e, next) => {
+  //   const set = await $.theme.set(SENCHA_LOOK)
+  //   if (!set.isDrawn) {
+  //     $.ui.status('reason: ' + set.reason)
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  // on('theme.set', async ($, e, next) => {
+  //   //activeTheme = { ...e }
+  //   $.ui.log(`theme.set`)
+  //   //$.ui.log(`theme.set: ${JSON.stringify(e)}`)
+  //   return next({ ...e, backdrop: SENCHA_LOOK.backdrop, colors: SENCHA_LOOK.colors })
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
 }

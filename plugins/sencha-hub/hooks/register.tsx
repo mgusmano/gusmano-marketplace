@@ -70,36 +70,36 @@ const refresh = async ($: EngineInterface) => {
   }
 }
 
-// Logs every row a host list reports, one ui.log line per row, prefixed with its kind.
-const logList = async ($: EngineInterface, kind: 'tool' | 'command' | 'config' | 'agent' | 'fs') => {
-  let rows: unknown[] = []
-  switch (kind) {
-    case 'tool': rows = await $.tool.list(); break
-    case 'command': rows = await $.command.list(); break
-    case 'config': rows = await $.config.list(); break
-    case 'agent': rows = await $.agent.list(); break
-    case 'fs': rows = await $.fs.list(); break
-  }
-  for (const row of rows) $.ui.log(`${kind} ${JSON.stringify(row)}`)
-}
+// // Logs every row a host list reports, one ui.log line per row, prefixed with its kind.
+// const logList = async ($: EngineInterface, kind: 'tool' | 'command' | 'config' | 'agent' | 'fs') => {
+//   let rows: unknown[] = []
+//   switch (kind) {
+//     case 'tool': rows = await $.tool.list(); break
+//     case 'command': rows = await $.command.list(); break
+//     case 'config': rows = await $.config.list(); break
+//     case 'agent': rows = await $.agent.list(); break
+//     case 'fs': rows = await $.fs.list(); break
+//   }
+//   for (const row of rows) $.ui.log(`${kind} ${JSON.stringify(row)}`)
+// }
 
-const hasSurface = async ($: EngineInterface): Promise<boolean> => {
-  let surfaces: readonly RenderSurface[]
-  try {
-    surfaces = await $.session.surfaces()
-  } catch {
-    return false
-  }
-  return surfaces.length > 0
-}
+// const hasSurface = async ($: EngineInterface): Promise<boolean> => {
+//   let surfaces: readonly RenderSurface[]
+//   try {
+//     surfaces = await $.session.surfaces()
+//   } catch {
+//     return false
+//   }
+//   return surfaces.length > 0
+// }
 
 export const register: Register = on => {
   let startedAt = 0
   let sessionCwd = ''
   let sessionId = ''
-  const nowSeconds = Math.floor(Date.now() / 1000)
+  //const nowSeconds = Math.floor(Date.now() / 1000)
   let hoverHints: Partial<Record<'above' | 'pane', string>> = {}
-  let isLogoShown = true
+  //let isLogoShown = true
 
   on('session.start', async ($, e, next) => {
     sessionCwd = e.cwd
@@ -184,10 +184,8 @@ export const register: Register = on => {
     }
     const parent = parentToolOf(e.agentId)
     if (parent !== undefined) await addItemToLatestSection($, `parent tool_use_id (Agent call that started this subagent): ${parent}`, '#c4b5fd', true)
-
     startedAt = await $.clock.now()
     const nextE = await next(e)
-    // $.ui.log(`turn.start:nextE ${JSON.stringify(nextE)}`)
     return nextE
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -204,20 +202,10 @@ export const register: Register = on => {
     await addSection($, 'turn.complete', message, undefined, { agent: e.agentId })
     const usage = `${'usage'}: ${JSON.stringify(result?.usage)}`
     await addItemToLatestSection($, usage, '#c4b5fd')
-
-    // if (isExtJSUpgrade === true) {
-    //   //await writeExpanderFile($)
-    // }
-    // else {
-    //   //$.ui.log(`expander file not written`)
-    // }
-
     return result;
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('tool.call', async ($, e, next) => {
-    //$.ui.log(`tool.call ${JSON.stringify(e)}`)
-    //const isProgress = 'progress' in e ? e.progress : undefined;
     let isProgress = false;
     if (
       e.tool === `mcp__plugin_sencha_extjs-tools__sencha-app-watch` ||
@@ -326,25 +314,10 @@ export const register: Register = on => {
     return theResult;
   }).catch((_, e, next) => next(e))
 
-  // on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  //on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
-
-  // on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
-  //   if (e.props.scene !== SENCHA_LOGO_SCENE) return next(e)
-  //   // `$.ui.resolve(e)` returns the union of every surface's element table; only
-  //   // desktop/mobile/vscode carry `Svg` (terminal does not), so cast like the
-  //   // AbovePrompt handler does elsewhere in this file.
-  //   const { Svg } = $.ui.resolve(e) as { Svg?: any; Image?: any }
-  //   const logo = (await $.fs.read(`${$.plugin.root}/${WATERMARK_LOGO_SVG}`))
-  //     .replace(/^\s*<\?xml[^>]*\?>\s*/, '')
-  //     .replace(/^\s*<svg\b[^>]*>/, '')
-  //     .replace(/<\/svg>\s*$/, '')
-  //     .replace('fill="#072D40"', 'fill="#7DBA42"')
-  //   return <Svg source={senchaLogoScene(logo, isLogoShown)} alt="Sencha logo watermark" />
-  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
-
   let doIt = false;
   if (doIt) {
+    // on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+    //on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => renderCommandOutput($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     //on('ui.render', { component: 'Pane' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -362,7 +335,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const footer = await footerText($)
     const ui = $.ui.resolve(e);
-    const { Box, Text } = ui;
+    const { Box, Text, Select } = ui;
     const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
     const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Hub" version={await versionString($)} />
     const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Hub" version={await versionString($)} />
@@ -390,85 +363,84 @@ export const register: Register = on => {
       rowMarginBottom = 0.2;
     }
 
-    if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode') {
-      const ui = $.ui.resolve(e)
-      const { Box, Text, Button, Select } = ui
-      const beneath = await next(e)
-      let marginBottom = 0;
-      if (beneath.type !== 'engine') {
-        marginBottom = 1
-      }
+    //   if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode') {
+    //  const ui = $.ui.resolve(e)
+    //  const { Box, Text, Button, Select } = ui
+    const beneath = await next(e)
+    let marginBottom = 0;
+    if (beneath.type !== 'engine') {
+      marginBottom = 1
+    }
 
-      const current = (await read($, skillAtom)) ?? 'e';
-      return (
-        <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
-          <Box flexDirection="row">
-            {header}
-            <Box marginLeft={2} flexGrow={1}>
-              <HoverHint Box={Box} Text={Text} hint={hoverHints.above} />
-            </Box>
-            <Box marginLeft={1}>
-              <Button key="help" label="about" onPress={() => $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err))} />
-            </Box>
+    const current = (await read($, skillAtom)) ?? 'e';
+    return (
+      <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
+        <Box flexDirection="row">
+          {header}
+          <Box marginLeft={2} flexGrow={1}>
+            <HoverHint Box={Box} Text={Text} hint={hoverHints.above} />
           </Box>
-          <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
-            <Box>
-              <Box marginRight={0.5}>
-                <Select
-                  key="skill"
-                  label="Skills:"
-                  options={[
-                    { value: 'e', label: 'select a skill to run...' },
-                    { value: '/extjs-upgrade', label: '/extjs-upgrade' },
-                    { value: '/extjs-create', label: '/extjs-create' },
-                    { value: '/extjs-publish', label: '/extjs-publish' },
-                    { value: '/reext-migrate', label: '/reext-migrate' },
-                    { value: '/reext-create', label: '/reext-create' },
-                    { value: '/design-system-create', label: '/design-system-create' },
-                    { value: '/design-artifact-sales', label: '/design-artifact-sales' },
-                    { value: '/design-artifact-leads', label: '/design-artifact-leads' },
-                  ]}
-                  value={current} 
-                  autoFocus
-                  onSelect={(value: any, e: any) => {
-                    update($, skillAtom, () => value)
-                  }}
-                />
-              </Box>
-              <Button key="run-skill" label="run skill" onPress={() => {
-                current === 'e'
-                  ? $.ui.log('Select a skill first')
-                  : $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
-              }} />
-            </Box>
-          </Box>
-          <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
-            <Button key="open-sencha" label="Steps" onPress={async () => await commandSencha($).catch(err => doError($, err))} />
-            <Button key="sencha-tree" label="Tree" onPress={() => $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))} />
-            <Box flexGrow={1}></Box>
-            <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
-          </Box>
-          {beneath}
-        </Box>
-      )
-    }
-    if (e.surface === 'mobile') {
-      const { Box, Text, Button } = $.ui.resolve(e)
-      let marginBottom = 0;
-      return (
-        <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
-          <Text>mobile</Text>
-          <Box marginLeft={1} >
-            <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
+          <Box marginLeft={1}>
+            <Button key="help" label="about" onPress={() => $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err))} />
           </Box>
         </Box>
-      )
-    }
-    return next(e)
+        <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
+          <Box>
+            <Box marginRight={0.5}>
+              <Select
+                key="skill"
+                label="Skill:"
+                options={[
+                  { value: 'e', label: 'select a skill to run...' },
+                  { value: '/extjs-upgrade', label: '/extjs-upgrade' },
+                  { value: '/extjs-create', label: '/extjs-create' },
+                  { value: '/extjs-publish', label: '/extjs-publish' },
+                  { value: '/reext-migrate', label: '/reext-migrate' },
+                  { value: '/reext-create', label: '/reext-create' },
+                  { value: '/design-system-create', label: '/design-system-create' },
+                  { value: '/design-artifact-sales', label: '/design-artifact-sales' },
+                  { value: '/design-artifact-leads', label: '/design-artifact-leads' },
+                ]}
+                value={current}
+                autoFocus
+                onSelect={(value: any, e: any) => {
+                  update($, skillAtom, () => value)
+                }}
+              />
+            </Box>
+            <Button key="run-skill" label="run skill" onPress={() => {
+              current === 'e'
+                ? $.ui.log('Select a skill first')
+                : $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
+            }} />
+          </Box>
+        </Box>
+        <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
+          <Button key="open-sencha" label="Steps" onPress={async () => await commandSencha($).catch(err => doError($, err))} />
+          <Button key="sencha-tree" label="Tree" onPress={() => $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))} />
+          <Box flexGrow={1}></Box>
+          <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
+        </Box>
+        {beneath}
+      </Box>
+    )
+    //   }
+    // if (e.surface === 'mobile') {
+    //   const { Box, Text, Button } = $.ui.resolve(e)
+    //   let marginBottom = 0;
+    //   return (
+    //     <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
+    //       <Text>mobile</Text>
+    //       <Box marginLeft={1} >
+    //         <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
+    //       </Box>
+    //     </Box>
+    //   )
+    // }
+   // return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    // $.ui.log('ui.render Pane')
     const { Box, Text } = $.ui.resolve(e)
     try {
       const allExpanded = sections().length > 0 && sections().every(s => s.expanded)
@@ -497,13 +469,13 @@ export const register: Register = on => {
         </Box>
       )
 
-      if (e.surface === 'desktop' || e.surface === 'terminal') {
+      if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode') {
         const ui = $.ui.resolve(e)
-        const { Box, Text, Client, Button } = ui
+        const { Box, Text, Button } = ui
         const dropped: string[] = []
         const expander = expanderProps(dropped)
         if (dropped.length > 0) $.ui.log(`expander props: dropped ${dropped.join(', ')}`)
-        const { Svg, Image } = ui as { Svg?: any; Image?: any }
+        const { Svg, Image, Client } = ui as { Svg?: any; Image?: any; Client?: any }
         const header = e.surface === 'desktop'
           ? <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Steps" version={await versionString($)} />
           : <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Steps" version={await versionString($)} />
@@ -518,14 +490,10 @@ export const register: Register = on => {
             {test(Button)}
             <Box marginTop={1}><Text color="yellow" italic>STEPS</Text></Box>
             {dropped.length > 0 ? <Box marginTop={1}><Text color="error">{`expander props: dropped ${dropped.join(', ')}`}</Text></Box> : null}
-            <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} />
+            {e.surface !== 'vscode' ? <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} /> : null}
             {bottom(Button)}
           </Box>
         )
-      }
-
-      if (e.surface === 'vscode') {
-        return (<Text>vscode not yet suppoeted</Text>)
       }
 
       if (e.surface === 'mobile') {
@@ -555,7 +523,7 @@ export const register: Register = on => {
   //   return next(e)
   // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-    //    size?: "caption" | "footnote" | "body" | "heading" | "title";
+  //    size?: "caption" | "footnote" | "body" | "heading" | "title";
 
   // // Pane messages
   // on('ui.message', { element: 'clear' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
@@ -586,7 +554,7 @@ export const register: Register = on => {
   //   return next(e)
   // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-    // // Any button that reports hover: its hint shows in the status bar and in the spot for its place.
+  // // Any button that reports hover: its hint shows in the status bar and in the spot for its place.
   // on('ui.message', async ($, e, next) => {
   //   //$.ui.log('ui.message')
   //   // the expander posts its tree as text (components/expander.tsx, `debug`); only the hooks can log it
