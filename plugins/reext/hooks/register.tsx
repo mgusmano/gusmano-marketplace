@@ -6,9 +6,14 @@ import type { ButtonProps } from './components/button'
 import { HELP_PANE, HELP_MARKDOWN } from './helpers/help'
 
 const SENCHA_HELP_PANE = 'sencha-help'
+const WATERMARK_LOGO_SVG = 'common/assets/extjs-logo.svg';
+
 
 const LOOK: ThemeSetArgs = {
-  backdrop: { scene: 'ReExt', glass: { blur: 4, tint: '#0a1326', opacity: 0.55 } },
+  backdrop: { 
+    scene: 'ReExt', 
+    glass: { blur: 4, tint: '#0a1326', opacity: 0.55 } 
+  },
 }
 
 const DELETE_PROMPT = 'Kill port 1977 and delete all files in MyReExtApp'
@@ -39,7 +44,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     subHeading = `session started...`
-    const set = await $.theme.set(LOOK)
+    //const set = await $.theme.set(LOOK)
     // if (!set.isDrawn) {
     //   $.ui.log(set.reason)
     //   $.ui.status(set.reason)
@@ -98,18 +103,39 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     //return next(e)
 
-    if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode') {
+    if (e.surface === 'desktop' || e.surface === 'terminal' || e.surface === 'vscode' || e.surface === 'mobile') {
       const ui = $.ui.resolve(e);
-      const { Box, Text } = ui
+      const { Box, Text, Select } = ui
       // Client is not in the VS Code element table, so it is optional here and only used off VS Code
       const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
       const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${logo_only_png}`, { as: 'bytes' })).base64 }} name="SenchaReExt" version={await versionString($)} />
       const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${logo_only_svg}`)} name="Sencha ReExt" version={await versionString($)} />
 
       let header;
-      if (e.surface === 'desktop') header = headerSvg;
-      if (e.surface === 'terminal') header = headerImage;
-      if (e.surface === 'vscode') header = headerSvg;
+      let rowMarginTop;
+      let rowMarginBottom;
+      if (e.surface === 'desktop') {
+        header = headerSvg;
+        rowMarginTop = 0.8;
+        rowMarginBottom = 0.8;
+      }
+      if (e.surface === 'mobile') {
+        header = headerSvg;
+        rowMarginTop = 0.8;
+        rowMarginBottom = 0.8;
+      }
+      if (e.surface === 'terminal') {
+        header = headerImage;
+        rowMarginTop = 0.3;
+        rowMarginBottom = 0.3;
+      }
+      if (e.surface === 'vscode') {
+        header = headerSvg;
+        rowMarginTop = 0.2;
+        rowMarginBottom = 0.2;
+      }
+
+      const current = 'e';
 
       return (
         <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={0} >
@@ -121,80 +147,42 @@ export const register: Register = on => {
           <Box marginLeft={3} flexDirection="row">
             <Text size="caption" color="#fb923c" dimColor>{subHeading}</Text>
           </Box>
-          <Box flexDirection="row" marginTop={1} marginRight={0} marginBottom={0} marginLeft={0}>
 
-                <Box flexDirection="row">                 
-                  <Box marginRight={0} >
-                    <Button key="reext-create" label={`run 'reext-create' skill`} onPress={() => $.command.run({ command: 'reext-create', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  {/* <Box marginLeft={1} >
-                    <Button key="open-help" label="Open Help Pane" onPress={() => $.ui.open({ id: HELP_PANE, title: 'About ReExt', focus: true, closeOnEscape: true }).catch(err => doError($, err))} />
-                  </Box> */}
-                  <Box marginLeft={1} >
-                    <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-companion" label={isCompanionShown ? 'Hide Sencha' : 'Show Sencha'} onPress={() => { isCompanionShown = !isCompanionShown; $.ui.invalidate('ui.render') }} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="delete-app" label="Delete" onPress={() => confirmDelete($).catch(err => doError($, err))} />
-                  </Box>
-                </Box>
-
-            {/* {e.surface === 'vscode' || e.surface === 'terminal'
-              ? (
-                <Box flexDirection="row">
-                  <Box marginRight={0} >
-                    <Button key="reext-create" label={`run 'reext-create' skill`} onPress={() => $.command.run({ command: 'reext-create', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="open-help" label="Open Help Pane" onPress={() => $.ui.open({ id: HELP_PANE, title: 'About ReExt', focus: true, closeOnEscape: true }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="open-sencha" label="Open Sencha Pane" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-santa" label={isSantaShown ? 'Hide Santa' : 'Show Santa'} onPress={() => { isSantaShown = !isSantaShown; $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' }).catch(err => doError($, err)); $.ui.invalidate('ui.render') }} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-snow" label={isSnowShown ? 'Hide Snow' : 'Show Snow'} onPress={() => { isSnowShown = !isSnowShown; $.command.run({ command: 'snow', args: isSnowShown ? 'show' : 'hide' }).catch(err => doError($, err)); $.ui.invalidate('ui.render') }} />
-                  </Box>
-                </Box>
-              )
-              : (
-                <Box flexDirection="row">                 
-                  <Box marginRight={0} >
-                    <Button key="reext-create" label={`run 'reext-create' skill`} onPress={() => $.command.run({ command: 'reext-create', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-companion" label={isCompanionShown ? 'Hide Sencha' : 'Show Sencha'} onPress={() => { isCompanionShown = !isCompanionShown; $.ui.invalidate('ui.render') }} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-santa" label={isSantaShown ? 'Hide Santa' : 'Show Santa'} onPress={() => { isSantaShown = !isSantaShown; $.command.run({ command: 'santa', args: isSantaShown ? 'show' : 'hide' }).catch(err => doError($, err)); $.ui.invalidate('ui.render') }} />
-                  </Box>
-                  <Box marginLeft={1} >
-                    <Button key="toggle-snow" label={isSnowShown ? 'Hide Snow' : 'Show Snow'} onPress={() => { isSnowShown = !isSnowShown; $.command.run({ command: 'snow', args: isSnowShown ? 'show' : 'hide' }).catch(err => doError($, err)); $.ui.invalidate('ui.render') }} />
-                  </Box>
-                </Box>
-              )} */}
-
-
-
+          <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
+            {e.surface !== 'mobile' && (
+              <Box>
+                <Select
+                  key="env"                      // the element's address; e.element at ui.select
+                  label="Skill:"            // drawn before the current value
+                  options={[
+                    { value: 'e', label: 'select skill...' },
+                    { value: '/extjs-create', label: '/extjs-create' },
+                    { value: '/reext-create', label: '/reext-create' },
+                  ]}
+                  value={current}                // which option shows as selected
+                  autoFocus                      // optional: focus starts here
+                  onSelect={(value, e) => {
+                    $.ui.log(`Skill selected: ${value}`)
+                    //update($, envAtom, () => value)
+                  }}
+                />
+                <Button key="run-skill" label="run skill" onPress={() => $.command.run({ command: 'reext-create', args: '' }).catch(err => doError($, err))} />
+              </Box>
+            )}
           </Box>
-          {isCompanionShown && (
+          <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
+            <Button key="reext-create" label="/reext-create" onPress={() => $.command.run({ command: 'reext-create', args: '' }).catch(err => doError($, err))} />
+          </Box>
+          <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
+            <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'show-pane', args: '' }).catch(err => doError($, err))} />
+            <Button key="open-files" label="Files" onPress={() => $.command.run({ command: 'file-tree', args: '' }).catch(err => doError($, err))} />
+            <Button key="toggle-companion" label={isCompanionShown ? 'Hide Sencha' : 'Show Sencha'} onPress={() => { isCompanionShown = !isCompanionShown; $.ui.invalidate('ui.render') }} />
+            <Button key="delete-app" label="Delete" onPress={() => confirmDelete($).catch(err => doError($, err))} />          </Box>
+          {/* {isCompanionShown && (
             <Box height={1} marginTop={0} overflow="hidden">
               <Text dimColor>{'─'.repeat(500)}</Text>
             </Box>
-          )}
+          )} */}
         </Box>
       )
     }
@@ -202,32 +190,43 @@ export const register: Register = on => {
     //   const { Text } = $.ui.resolve(e)
     //   return (<Text>vscode</Text>)
     // }
-    if (e.surface === 'mobile') {
-      const { Text } = $.ui.resolve(e)
-      return (<Text>mobile</Text>)
-    }
+    // if (e.surface === 'mobile') {
+    //   const { Text } = $.ui.resolve(e)
+    //   return (<Text>mobile</Text>)
+    // }
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   const scene = (logo: string) => `
-<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1198 525" preserveAspectRatio="xMidYMid meet">
-  <rect x="-100000" y="-100000" width="200000" height="200000" fill="#1f5fbf"/>
-  <g opacity="0.2">${logo}</g>
-</svg>`
-
-  on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
-    if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
-    if (e.props.scene !== 'ReExt') return next(e)
-    const { Svg } = $.ui.resolve(e)
-    const logo = await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)
-    return (
-      <Svg
-        source={scene(logo)}
-        alt="ReExt"
-        isInteractive
+    <svg 
+      xmlns="http://www.w3.org/2000/svg" 
+      width="100%" height="100%" 
+      viewBox="0 0 1198 525" 
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <rect 
+        x="-100000" y="-100000" 
+        width="200000" height="200000" 
+        fill="#1f5fbf"
       />
-    )
-  })
+      <g opacity="0.2">${logo}</g>
+    </svg>
+`
+
+  // on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {
+  //   if (e.surface !== 'desktop' && e.surface !== 'mobile') return next(e)
+  //   if (e.props.scene !== 'ReExt') return next(e)
+  //   const { Svg } = $.ui.resolve(e)
+  //   //const logo = await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)
+  //   const logo = await $.fs.read(`${$.plugin.root}/${WATERMARK_LOGO_SVG}`)
+  //   return (
+  //     <Svg
+  //       source={scene(logo)}
+  //       alt="ReExt"
+  //       isInteractive
+  //     />
+  //   )
+  // })
 
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => {
     const ui = $.ui.resolve(e)

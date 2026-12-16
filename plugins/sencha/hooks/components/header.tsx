@@ -3,9 +3,9 @@
 // The desktop has `Svg` only and the terminal has `Image` only, so a caller passes both elements it has.
 export function Header({ Box, Text, Svg, Image, logo, name, version }: { Box: any; Text: any; Svg?: any; Image?: any; logo: string | { png: string }; name: string; version: string }) {
   const mark = typeof logo === 'string'
-    ? (Svg ? <Svg source={logo} width={15} height={15} alt="Sencha" /> : null)
-    : (Image ? <Image source={logo} columns={2} rows={1} alt="Sencha" /> : null)
-  return (
+    ? (Svg ? <Svg source={logo} width={15} height={15} alt="Sencha2" /> : null)
+    : (Image ? <Image source={logo} columns={2} rows={1} alt="Sencha3" /> : null)
+    return (
     <Box flexDirection="row">
       {mark}
       <Box marginLeft={1}><Text color="yellow" italic>{name}</Text></Box>

@@ -36,6 +36,7 @@ declare module 'claude-code' {
       tokens: number | null
       window: number | null
       cost: number | null
+      env: string | null
     }
   }
   // The extjs-tools server is this mod's own, so it is never connected when the

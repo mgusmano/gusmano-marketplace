@@ -142,7 +142,8 @@ function isValidDoxiVersion(version) {
 
     if (doxiVersionsMap[toolkit] && version && version.toString) {
         version = version.toString();
-        doxiVersion = doxiVersionsMap[toolkit][version.split('.').slice(0, 2).join('.')];
+        // Exact build first (e.g. '4.2.6'), then the major.minor key (e.g. '8.1' for '8.1.3')
+        doxiVersion = doxiVersionsMap[toolkit][version] ?? doxiVersionsMap[toolkit][version.split('.').slice(0, 2).join('.')];
     }
     return doxiVersion;
 }
@@ -153,7 +154,8 @@ function getDoxiVersion(version) {
 
     if (doxiVersionsMap[toolkit] && version && version.toString) {
         version = version.toString();
-        doxiVersion = doxiVersionsMap[toolkit][version.split('.').slice(0, 2).join('.')];
+        // Exact build first (e.g. '4.2.6'), then the major.minor key (e.g. '8.1' for '8.1.3')
+        doxiVersion = doxiVersionsMap[toolkit][version] ?? doxiVersionsMap[toolkit][version.split('.').slice(0, 2).join('.')];
     }
     return doxiVersion || this.getDoxiLatestMinorVersion(version) || this.getDoxiLatestVersion();
 }

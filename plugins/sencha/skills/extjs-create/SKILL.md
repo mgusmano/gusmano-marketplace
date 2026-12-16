@@ -36,13 +36,17 @@ Use this skill to create an ExtJS application
 
 * set `<theme>` to `material`
 
-* Run Model Context Protocol tool `sencha-generate-app`
-    - progress=true
-    - cwd=`<rootFolder>`
-    - toolkit=`<toolkit>`
-    - theme=`<theme>`  
-    - name=`<appName>`
-    - target=`<targetName>`
+* Call the `AskUserQuestion` tool (not a plain-text prompt) to ask which approach to create the application with (tool or skill)
+    * if tool, do the following: 
+        * Run Model Context Protocol tool `sencha-generate-app`
+            - progress=true
+            - cwd=`<rootFolder>`
+            - toolkit=`<toolkit>`
+            - theme=`<theme>`  
+            - name=`<appName>`
+            - target=`<targetName>`
+        * continue to the next step
+    * if skill, refer to the extjs-rules skill for the rules to create the application and continue to the next step
 
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if an artifact should be selected for implementation (yes or no)
 * if no, do the following: 
@@ -57,7 +61,9 @@ Use this skill to create an ExtJS application
     * complete the skill and exit; 
 
 * if yes, and Claude Code artifacts exist, do the following:
-    * Call the `AskUserQuestion` tool (not a plain-text prompt) with a list of claude code design artifacts as selectable options with each selectable option having a clickable hyperlink to the design artifact- set response file name to `<artifactName>` 
+    * Call the `AskUserQuestion` tool (not a plain-text prompt) with a list of claude code design artifacts as selectable options with each selectable option having a clickable hyperlink to the design artifact- set response file name to `<artifactName>` Show all available design artifacts as the list will be scrollable.
+        - REQUIRED: every available Claude Code design artifact MUST be sent as a selectable option. Never send a subset, a sample, or an "other/more" placeholder.
+        - The tool accepts at most 4 options per question and 4 questions per call. If there are more artifacts than fit in one question, split them across several questions (for example "Design artifacts (1 of 3)"), each option keeping its hyperlink. If there are more than 16, make successive `AskUserQuestion` calls until every artifact has been sent.
     * if no, do the following: 
         * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
         * Run Model Context Protocol tool `extjs-tools_sencha-app-watch`
@@ -68,12 +74,14 @@ Use this skill to create an ExtJS application
         * gh repo create --source=. --remote=origin --private --push
         * create a SUMMARY.md in the root folder of the application
         * complete the skill and exit; 
-    * if yes, Call the `AskUserQuestion` tool (not a plain-text prompt) to show list of design artifacts to select 
+    * if yes, Call the `AskUserQuestion` tool (not a plain-text prompt) to show list of design artifacts to select - REQUIRED: send every design artifact as a selectable option, split across multiple questions or calls as needed (the tool allows at most 4 options per question and 4 questions per call), never a subset
     * set selected artifact to `<artifact>`
     * continue to the next step
 
 * if yes, and Claude Code artifacts do not exist, do the following:
     * Call the `AskUserQuestion` tool (not a plain-text prompt) with a list of artifact files from the `<assetsRoot>/artifacts` as selectable options with each selectable option having a clickable hyperlink to the artifact file - set response file name to `<artifactName>` 
+        - REQUIRED: every artifact file in `<assetsRoot>/artifacts` MUST be sent as a selectable option. Never send a subset, a sample, or an "other/more" placeholder.
+        - The tool accepts at most 4 options per question and 4 questions per call. Split the full list across several questions (for example "Artifacts (1 of 3)"), each option keeping its hyperlink. If there are more than 16, make successive `AskUserQuestion` calls until every artifact has been sent.
     * set `<artifact>` to `<assetsRoot>/artifacts/<artifactName>`
     * continue to the next step
 
