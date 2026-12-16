@@ -6,34 +6,19 @@
   "description": "A collection of plugins from Marc Gusmano",
   "plugins": [
     {
-      "name": "christmas-eve",
-      "source": "./plugins/christmas-eve",
-      "description": "A pixel-art Christmas Eve theme for Claude Code."
-    },
-    {
-      "name": "file-tree",
-      "source": "./plugins/file-tree",
+      "name": "sencha-tree",
+      "source": "./plugins/sencha-tree",
       "description": "Shows the project's file tree in a side pane and highlights each file while Claude edits it"
     },
     {
-      "name": "sencha",
-      "source": "./plugins/sencha",
+      "name": "sencha-hub",
+      "source": "./plugins/sencha-hub",
       "description": "A side pane that opens with the Sencha icon at its top"
     },
     {
       "name": "sencha-theme",
       "source": "./plugins/sencha-theme",
       "description": "A Claude theme that matches the Sencha IDE"
-    },
-    {
-      "name": "reext",
-      "source": "./plugins/reext",   
-      "description": "A plugin that allows you to create a new Sencha ReExt Application"
-    },
-    {
-      "name": "ai-hub",
-      "source": "./plugins/ai-hub",
-      "description": "Sencha AI Hub adds prompt-area buttons for launching skills"
     }
   ]
 }
