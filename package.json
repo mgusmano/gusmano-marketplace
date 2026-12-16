@@ -1,6 +1,6 @@
 {
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@types/node": "^26.6.12"
   },
   "dependencies": {
     "esbuild": "^0.28.2"
