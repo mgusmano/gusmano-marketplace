@@ -138,11 +138,11 @@ const openSidePanes = async ($: EngineInterface): Promise<void> => {
   await openSenchaPane($)
 }
 
-const openWorkflowPanes = async ($: EngineInterface): Promise<void> => {
-  await openFilesPane($)
-  await addSection($, 'command.run', `command 'sencha' executed.`)
-  await openSenchaPane($)
-}
+// const openWorkflowPanes = async ($: EngineInterface): Promise<void> => {
+//   await openFilesPane($)
+//   await addSection($, 'command.run', `command 'sencha' executed.`)
+//   await openSenchaPane($)
+// }
 
 export const register: Register = on => {
   let startedAt = 0
@@ -186,7 +186,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'callit', description: 'call a tool' })
     await $.command.register({ name: 'ask', description: 'ask example' })
 
-    await openSidePanes($)
+    //await openSidePanes($)
 
     await addSection($, 'session.start', `cwd: ${e.cwd}`)
     await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true)
@@ -231,11 +231,11 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.press', async ($, e, next) => {
-    if (e.plugin !== $.plugin.name || e.requestId !== PANE) return next(e)
-    if (e.element === 'close') await $.ui.close({ id: PANE }).catch(() => undefined)
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.press', async ($, e, next) => {
+  //   if (e.plugin !== $.plugin.name || e.requestId !== PANE) return next(e)
+  //   if (e.element === 'close') await $.ui.close({ id: PANE }).catch(() => undefined)
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear') {
@@ -257,7 +257,7 @@ export const register: Register = on => {
   on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('prompt.submit', async ($, e, next) => {
-    await openSidePanes($)
+    //await openSidePanes($)
     await refresh($)
     await addSection($, 'prompt.submit', e.text)
     if (e.text === '/extjs-upgrade') {
@@ -873,34 +873,34 @@ export const register: Register = on => {
 
   //    size?: "caption" | "footnote" | "body" | "heading" | "title";
 
-  // Pane messages
-  on('ui.message', { element: 'clear' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      void clearAll($).catch(err => doError($, err))
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // // Pane messages
+  // on('ui.message', { element: 'clear' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     void clearAll($).catch(err => doError($, err))
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'close' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.ui.close({ id: PANE }).catch(() => undefined)
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'close' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.ui.close({ id: PANE }).catch(() => undefined)
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'bottom' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.ui.scroll({ in: PANE, to: 'end' })
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'bottom' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.ui.scroll({ in: PANE, to: 'end' })
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.message', { element: 'top' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
-    if ((e.data as { press?: boolean }).press === true) {
-      await $.ui.scroll({ in: PANE, to: 'start' })
-    }
-    return next(e)
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.message', { element: 'top' }, async ($: EngineInterface, e: Frozen<Args<'ui.message'>>, next: Next<'ui.message'>) => {
+  //   if ((e.data as { press?: boolean }).press === true) {
+  //     await $.ui.scroll({ in: PANE, to: 'start' })
+  //   }
+  //   return next(e)
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
