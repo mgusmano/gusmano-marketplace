@@ -49,7 +49,7 @@ const footerText = async ($: EngineInterface): Promise<string> => {
   const percentVal = await read($, percentAtom)
   const costVal = await read($, costAtom)
   const costValSmall = Math.round((costVal ?? 0) * 100) / 100
-  return `${tokensValFormatted}/${windowValFormatted} (${percentVal}%) $${costValSmall.toFixed(2)}`
+  return `${tokensValFormatted}/${windowValFormatted} (${percentVal ?? 0}%) $${costValSmall.toFixed(2)}`
 }
 
 const refresh = async ($: EngineInterface) => {
@@ -317,7 +317,7 @@ export const register: Register = on => {
   let doIt = false;
   if (doIt) {
     // on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
-    //on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+    on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => renderCommandOutput($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     on('ui.render', { component: 'InfoNotice' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
     //on('ui.render', { component: 'Pane' }, async ($, e, next) => renderMessage($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
