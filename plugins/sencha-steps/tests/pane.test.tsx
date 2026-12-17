@@ -99,7 +99,7 @@ for (const surface of ['desktop', 'terminal'] as const) {
 
 test('sencha tool call sections go yellow while running and green when done', { timeoutMs: 20_000 }, async ($, on) => {
   const clock = world(on)
-  let release: () => void = () => {}
+  let release: () => void = () => { }
   const gate = new Promise<void>(resolve => { release = resolve })
   on('tool.call', () => gate.then(() => ({ result: { ok: true } })))
   await $.session.start({ cwd: '/tmp', surface: 'desktop', isInteractive: true })
@@ -139,13 +139,13 @@ test('sencha MCP tool call sections keep the pane valid (no undefined props)', {
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'sencha', surface: 'desktop', component: 'Pane', requestId: 'sencha', props: paneProps(98) })
   await clock.settle()
-  await callTool($, { tool: 'mcp__plugin_sencha_extjs-tools__sencha-app-build', cwd: '/tmp' })
+  await callTool($, { tool: 'mcp__plugin_sencha-hub_extjs-tools__sencha-app-build', cwd: '/tmp' })
   await clock.settle()
   const expander = JSON.stringify(await ui.drawn({ in: 'expander' }))
   expect(expander).toContain('"color":"success"')
   expect(expander).toContain('sencha-app-build')
-  expect(expander).toContain('"color":"white"},"children":["mcp__plugin_sencha_extjs-tools__sencha-app-build "]')
-  expect(expander).not.toContain('"children":["mcp__plugin_sencha_extjs-tools__sencha-app-build"]')
+  expect(expander).toContain('"color":"white"},"children":["mcp__plugin_sencha-hub_extjs-tools__sencha-app-build "]')
+  expect(expander).not.toContain('"children":["mcp__plugin_sencha-hub_extjs-tools__sencha-app-build"]')
   await ui.unmount()
 })
 

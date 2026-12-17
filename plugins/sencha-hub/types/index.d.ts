@@ -49,17 +49,17 @@ declare module 'claude-code' {
     'mcp__extjs-tools__task-get': {
       taskId: string
     }
-    'mcp__plugin_sencha_extjs-tools__test-global-set': {
+    'mcp__plugin_sencha-hub_extjs-tools__test-global-set': {
       name?: string
       value?: string
     }
-    'mcp__plugin_sencha_extjs-tools__test-global-get': {
+    'mcp__plugin_sencha-hub_extjs-tools__test-global-get': {
       name?: string
     }
-    'mcp__plugin_sencha_extjs-tools__sencha-app-watch': {
+    'mcp__plugin_sencha-hub_extjs-tools__sencha-app-watch': {
       cwd?: string
     }
-    'mcp__plugin_sencha_extjs-tools__extjs-lint-test': {
+    'mcp__plugin_sencha-hub_extjs-tools__extjs-lint-test': {
       cwd?: string
     }
   }

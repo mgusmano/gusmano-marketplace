@@ -114,8 +114,8 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     let isProgress = false;
     if (
-      (e.tool as string) === `mcp__plugin_sencha_extjs-tools__sencha-app-watch` ||
-      (e.tool as string) === `mcp__plugin_sencha_extjs-tools__extjs-lint-test`
+      (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__sencha-app-watch` ||
+      (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__extjs-lint-test`
     ) {
       isProgress = true;
     }
@@ -149,7 +149,7 @@ export const register: Register = on => {
     if (isProgress) {
       // The tool's own result can arrive before its last progress lines. Keep polling until the
       // progress says it is done, so every line lands in this section before the next tool starts.
-      const testGlobalGetTool = `mcp__plugin_sencha_extjs-tools__test-global-get`;
+      const testGlobalGetTool = `mcp__plugin_sencha-hub_extjs-tools__test-global-get`;
       const testGlobalGetName = 'test-global-get';
       // A failed read (a denied call, an unexpected result shape, or unparseable text) must not end polling:
       // the tool keeps running, so the error is shown once in the section and the next poll tries again.
@@ -217,6 +217,21 @@ export const register: Register = on => {
     return theResult;
   }).catch((_, e, next) => next(e))
 
+  // The expander (Client) posts a row's toggle and a scroll here; answering with props redraws it.
+  on('ui.message', { element: 'expander' }, async ($, e, next) => {
+    const data = e.data as { log?: string; toggle?: { section: string; open: boolean }; scroll?: { section: string; offset: number } } | undefined
+    if (data?.log !== undefined) return next(e)
+    if (data?.toggle) {
+      await toggleSection($, data.toggle.section, data.toggle.open)
+      return { props: expanderProps() }
+    }
+    if (data?.scroll) {
+      scrollSection(data.scroll.section, data.scroll.offset)
+      return { props: expanderProps() }
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const { Box, Text } = $.ui.resolve(e)
     try {
@@ -232,6 +247,7 @@ export const register: Register = on => {
       const test = (Button: any) => (
         <Box flexDirection="row" marginTop={1}>
           <Button key="test" label="Test" onPress={() => runTests($).catch(err => doError($, err))} />
+          <Button key="export" label="Export" onPress={() => writeExpanderFile($).catch(err => doError($, err))} />
           <Button key="add-section" label="Add Section" onPress={() => addSection($).catch(err => doError($, err))} />
           <Button key="add-item-latest" label="Add Item to Latest Section" onPress={() => addItemToLatestSection($).catch(err => doError($, err))} />
           <Button key="toggle" label={allExpanded ? 'Collapse All' : 'Expand All'} onPress={() => {

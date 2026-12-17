@@ -10,7 +10,7 @@ Sencha is a Claude Code mod for Ext JS work. It adds a header above the prompt a
 - **/extjs-dependency-report**: runs the \`extjs-dependency-report\` Skill. It builds a dependency and AST report for the Ext JS application and writes a summary Markdown file. It opens the side pane.
 - **/reext-migrate** (ReExt Migrate): runs the \`reext-migrate\` Skill. It finds an Ext JS 8 application and migrates it to a Sencha ReExt app.
 - **show side pane** (Sencha in the terminal): opens the side pane and focuses it.
-- **delete v8 folder** (Delete V8 folder in the terminal): sends Claude the prompt "If there is a V8 folder, then delete it." Claude deletes the folder if it finds one. The button doesn't ask first.
+- **delete v8 folder**: asks you to confirm, then deletes the v8 folder in the current directory and shows the result as a toast.
 - **about** (About in the terminal): opens this page.
 
 ## Side pane

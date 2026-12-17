@@ -1,23 +1,23 @@
 import type { EngineInterface } from 'claude-code'
 
 export async function commandCallit($: EngineInterface): Promise<{ text: string }> {
-  //const tool = `mcp__plugin_sencha_extjs-tools__extjs-initialize-with-sencha-cmd`
+  //const tool = `mcp__plugin_sencha-hub_extjs-tools__extjs-initialize-with-sencha-cmd`
 
   // const args: any = { 
-  //   tool: `mcp__plugin_sencha_extjs-tools__extjs-initialize-with-sencha-cmd`, 
+  //   tool: `mcp__plugin_sencha-hub_extjs-tools__extjs-initialize-with-sencha-cmd`, 
   //   progress: true, 
   //   rootPath: '/Users/demo/upgrade/run/MyWorkspaceRun' 
   // }
 
 
   // const args: any = {
-  //   tool: `mcp__plugin_sencha_extjs-tools__extjs-prettier-all`,
+  //   tool: `mcp__plugin_sencha-hub_extjs-tools__extjs-prettier-all`,
   //   progress: false,
   //   folderPath: '/Users/demo/upgrade/run/MyWorkspaceRun/v8/MyWorkspace'
   // }
 
   const args: Record<string, unknown> = {
-    tool: `mcp__plugin_sencha_extjs-tools__sencha-app-build`,
+    tool: `mcp__plugin_sencha-hub_extjs-tools__sencha-app-build`,
     progress: true,
     cwd: '/Users/demo/upgrade/run/MyWorkspaceRun/MyWorkspace/apps/demos/login'
   }

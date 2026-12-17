@@ -65,6 +65,28 @@ const refresh = async ($: EngineInterface) => {
 //   for (const row of rows) $.ui.log(`${kind} ${JSON.stringify(row)}`)
 // }
 
+// names of the commands registered right now; a plugin that is not installed registers none of its commands
+const registeredCommands = async ($: EngineInterface): Promise<Set<string>> => {
+  try {
+    const rows = (await $.command.list()) as unknown[]
+    const names = rows.map(row => typeof row === 'string' ? row : (row as { name?: unknown })?.name)
+    return new Set(names.filter((name): name is string => typeof name === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+// deletes the v8 folder after the user confirms; the result shows as a toast
+const deleteV8 = async ($: EngineInterface) => {
+  const answer = await $.ui.ask('Are you sure you want to delete V8?', ['Delete', 'Cancel']).catch(() => undefined)
+  if (answer !== 'Delete') return
+  await $.process.run(['rm', '-rf', 'v8'])
+    .then(({ exitCode, stderr }) => {
+      if (exitCode === 0) $.ui.toast('v8 folder deleted')
+      else $.ui.toast(`delete v8 failed: ${stderr.trim()}`)
+    })
+}
+
 export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
@@ -142,6 +164,9 @@ export const register: Register = on => {
     }
 
     const current = (await read($, skillAtom)) ?? 'e';
+    const commands = await registeredCommands($);
+    const hasSteps = commands.has('sencha-steps');
+    const hasTree = commands.has('sencha-tree');
     return (
       <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
         <Box flexDirection="row">
@@ -185,10 +210,11 @@ export const register: Register = on => {
           </Box>
         </Box>
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
-          {tip('steps', <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err))} />)}
-          {helpButton('steps')}
-          {tip('tree', <Button key="sencha-tree" label="Tree" onPress={() => $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))} />)}
-          {helpButton('tree')}
+          {hasSteps && tip('steps', <Button key="open-sencha" label="Steps" onPress={() => $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err))} />)}
+          {hasSteps && helpButton('steps')}
+          {hasTree && tip('tree', <Button key="sencha-tree" label="Tree" onPress={() => $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))} />)}
+          <Button key="delete-v8" label="delete v8 folder" onPress={() => deleteV8($).catch(err => doError($, err))} />
+          {hasTree && helpButton('tree')}
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
         </Box>
