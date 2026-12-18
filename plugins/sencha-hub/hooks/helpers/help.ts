@@ -1,6 +1,16 @@
 // The about dialog: a pane opened from the header's about button, showing this description.
 export const HELP_PANE = 'sencha-help'
 
+// short hover and tap text for the header and prompt-row controls
+export const HELP_TEXT: Record<string, string> = {
+  'about': 'About Sencha: what the Sencha Hub is and the tools it puts in the prompt row.',
+  'run-skill': 'Runs the skill picked in the list. Pick a skill first.',
+  'steps': "Opens the Steps pane: each turn's prompts, tool calls, subagents and timings.",
+  'tree': "Opens the project's file tree pane.",
+  'delete-v8': 'Deletes the v8 folder in the project after you confirm.',
+  'test': 'test button',
+}
+
 export const HELP_MARKDOWN = `# Sencha
 
 Sencha is a Claude Code mod for Ext JS work. It adds a header above the prompt and a side pane that lists each step as it runs.
