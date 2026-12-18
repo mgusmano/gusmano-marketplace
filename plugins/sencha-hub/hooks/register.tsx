@@ -11,7 +11,7 @@ import { loadSkillOptions } from './helpers/skills'
 import { deleteV8 } from './helpers/actions'
 
 let nextCardId = 0
-//const awayCards = new Set<string>()
+const awayCards = new Set<string>()
 
 async function test($: EngineInterface) {
   const id = `${CARD}-${++nextCardId}`
@@ -30,52 +30,86 @@ const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
 //   'Box' | 'Text' | 'Button'
 // >;
 
-// function putCardAway($: EngineInterface, id: string): void {
-//   awayCards.add(id)
-//   $.ui.invalidate('ui.render')
-// }
+function putCardAway($: EngineInterface, id: string): void {
+  awayCards.add(id)
+  $.ui.invalidate('ui.render')
+}
 
 const cardTexts = new Map<string, string>()
+const sendingCards = new Set<string>()
+const cardStatuses = new Map<string, string>()
 
-async function sendToAgentHost($: EngineInterface, text: string): Promise<void> {
+async function sendToAgentHost($: EngineInterface, id: string, text: string): Promise<void> {
   if (!AGENT_HOST_URL) {
     $.ui.log('Agent host URL is not set')
     return
   }
-  const res = await $.http.fetch(AGENT_HOST_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
-  })
-  $.ui.log(`Agent host responded ${res.status}`)
+  sendingCards.add(id)
+  cardStatuses.delete(id)
+  $.ui.invalidate('ui.render')
+  try {
+    const res = await $.http.fetch(AGENT_HOST_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    cardStatuses.set(id, res.status === 201 ? 'successfully sent' : res.text)
+    //$.ui.log(`Agent host responded ${res.status}`)
+  } catch (err) {
+    cardStatuses.set(id, `Send failed: ${err instanceof Error ? err.message : String(err)}`)
+    doError($, err)
+  } finally {
+    sendingCards.delete(id)
+    $.ui.invalidate('ui.render')
+  }
 }
 
 async function card($: EngineInterface, e: any, id: string) {
-  let { Box, Text, Input, Button } = $.ui.resolve(e);
+  let { Box, Text, Input, Button, Progress } = $.ui.resolve(e);
   const { header } = await buildHeader($, e)
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
-      {header}
-      <Input
-        key={`agent-text-${id}`}
-        label="Text:"
-        placeholder="Text to send"
-        value={cardTexts.get(id) ?? ''}
-        onInput={(value: string) => {
-          cardTexts.set(id, value)
-        }}
-        onSubmit={(value: string) => {
-          cardTexts.set(id, value)
-          sendToAgentHost($, value).catch(err => doError($, err))
-        }}
-      />
+      <Box flexDirection="row">
+        {header}
+        <Box flexGrow={1} />
+        <Button
+          key="close-card"
+          label="Close"
+          role="dismiss"
+          onPress={() => putCardAway($, id)}
+        />
+      </Box>
+      <Text>Give us your feedback.</Text>
+      <Box width={340}>
+        <Input
+          key={`agent-text-${id}`}
+          label="Feedback:"
+          placeholder="feedback to send"
+          rows={4}
+          value={cardTexts.get(id) ?? ''}
+          onInput={(value: string) => {
+            cardTexts.set(id, value)
+          }}
+          onSubmit={(value: string) => {
+            cardTexts.set(id, `${value}\n`)
+            $.ui.invalidate('ui.render')
+          }}
+        />
+      </Box>
       <Button
         key="post-agent-host"
-        label="Send to agent host"
+        label="Send"
         onPress={() => {
-          sendToAgentHost($, cardTexts.get(id) ?? '').catch(err => doError($, err))
+          sendToAgentHost($, id, cardTexts.get(id) ?? '').catch(err => doError($, err))
         }}
       />
+      <Box key={`agent-status-${id}`} minHeight={1}>
+        {sendingCards.has(id)
+          ? <Progress key="post-agent-host-progress" label="Waiting for agent host..." />
+          : cardStatuses.has(id)
+            ? <Text>{cardStatuses.get(id)}</Text>
+            : null}
+      </Box>
     </Box>
   )
 }
@@ -97,15 +131,15 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Placed' }, async ($, e, next) => {
     const id = e.props.id
-    if (e.props.plugin !== PLUGIN || !id.startsWith(`${CARD}-`)) {
+    if (e.props.plugin !== PLUGIN || !id.startsWith(`${CARD}-`) || awayCards.has(id)) {
       return next(e)
     }
     return card($, e, id)
   })
 
   on('session.start', async ($, e, next) => {
-    const id = `${CARD}-${++nextCardId}`
-    await $.ui.place({ id })
+    // const id = `${CARD}-${++nextCardId}`
+    // await $.ui.place({ id })
     await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
     //await $.command.register({ name: 'callit', description: 'call a tool' })
     //await $.command.register({ name: 'ask', description: 'ask example' })
