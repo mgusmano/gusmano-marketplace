@@ -9,6 +9,7 @@ export const HELP_TEXT: Record<string, string> = {
   'tree': "Opens the project's file tree pane.",
   'delete-v8': 'Deletes the v8 folder in the project after you confirm.',
   'test': 'test button',
+  'test-two': 'Opens the Feedback side pane, where you can write feedback and send it to the agent host.',
 }
 
 export const HELP_MARKDOWN = `# Sencha

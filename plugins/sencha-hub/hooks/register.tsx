@@ -14,15 +14,30 @@ let nextCardId = 0
 const awayCards = new Set<string>()
 
 async function test($: EngineInterface) {
-  const id = `${CARD}-${++nextCardId}`
-  await $.ui.place({ id })
+ // const id = `${CARD}-${++nextCardId}`
+ // await $.ui.place({ id })
+
+   const usage = await $.session.usage({ breakdown: 'summary' })
+
+  // $.ui.log(`usage: ${JSON.stringify(usage).length}`)
+
+   usageText = '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
+   $.ui.invalidate('ui.render')
+   $.ui.open({ id: USAGE_PANE, title: 'Usage', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+
 }
 
 const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 let openHelpId = ''
+let usageText = ''
 
 const PLUGIN = 'sencha-hub'
 const CARD = 'sencha-card'
+// the usage pane, opened from the test button
+const USAGE_PANE = 'sencha-usage'
+// the feedback side pane, opened from the Test Two button
+const FEEDBACK_PANE = 'sencha-feedback'
+const FEEDBACK_PANE_ID = 'side-pane'
 const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
 
 // type CardElements = Pick<
@@ -64,28 +79,19 @@ async function sendToAgentHost($: EngineInterface, id: string, text: string): Pr
   }
 }
 
-async function card($: EngineInterface, e: any, id: string) {
+// the feedback form: shared by the card and the side pane; each keeps its own text and status by id
+function feedbackForm($: EngineInterface, e: any, id: string) {
   let { Box, Text, Input, Button, Progress } = $.ui.resolve(e);
-  const { header } = await buildHeader($, e)
   return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
-      <Box flexDirection="row">
-        {header}
-        <Box flexGrow={1} />
-        <Button
-          key="close-card"
-          label="Close"
-          role="dismiss"
-          onPress={() => putCardAway($, id)}
-        />
-      </Box>
+    <Box flexDirection="column" width={'100%'} >
       <Text>Give us your feedback.</Text>
-      <Box width={340}>
+      <Box width={70} borderStyle="round">
         <Input
           key={`agent-text-${id}`}
           label="Feedback:"
           placeholder="feedback to send"
           rows={4}
+          columns={15}
           value={cardTexts.get(id) ?? ''}
           onInput={(value: string) => {
             cardTexts.set(id, value)
@@ -110,6 +116,26 @@ async function card($: EngineInterface, e: any, id: string) {
             ? <Text>{cardStatuses.get(id)}</Text>
             : null}
       </Box>
+    </Box>
+  )
+}
+
+async function card($: EngineInterface, e: any, id: string) {
+  let { Box, Text, Button } = $.ui.resolve(e);
+  const { header } = await buildHeader($, e)
+  return (
+    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
+      <Box flexDirection="row">
+        {header}
+        <Box flexGrow={1} />
+        <Button
+          key="close-card"
+          label="Close"
+          role="dismiss"
+          onPress={() => putCardAway($, id)}
+        />
+      </Box>
+      {feedbackForm($, e, id)}
     </Box>
   )
 }
@@ -149,16 +175,38 @@ export const register: Register = on => {
   on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  // on('turn.complete', async ($, e, next) => {
-  //   await refresh($)
-  //   return next(e)
-  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  on('turn.complete', async ($, e, next) => {
+    await refresh($)
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => {
     const { Box, Markdown } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
         <Markdown text={HELP_MARKDOWN} />
+      </Box>
+    )
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
+  on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => {
+    const { Box, Markdown } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Markdown text={usageText || 'No usage data yet. Press test.'} />
+      </Box>
+    )
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
+  on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => {
+    const { Box } = $.ui.resolve(e)
+    const { header } = await buildHeader($, e)
+    return (
+      <Box flexDirection="column" paddingX={1} gap="md">
+        <Box flexDirection="row">
+          {header}
+        </Box>
+        {feedbackForm($, e, FEEDBACK_PANE_ID)}
       </Box>
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
@@ -256,6 +304,10 @@ export const register: Register = on => {
             closeHelp();
             test($).catch(err => doError($, err))
           }} />)}
+          {withHelp('test-two', <Button key="test-two" label="Feedback" onPress={() => {
+            closeHelp();
+            $.ui.open({ id: FEEDBACK_PANE, title: 'Feedback', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+          }} />)}
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
         </Box>
@@ -269,5 +321,11 @@ export const register: Register = on => {
       </Box>
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    $.ui.log(`AgentRow`)
+    const body = 'mjg hello'; //renderRow(e.props, descWidth, columns, clr, now)
+    return next({ ...e, props: { ...e.props, body } })
+  })
 
 }
