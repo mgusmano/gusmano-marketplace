@@ -1,31 +1,111 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
-import { versionString, doError, LOGO_SVG, LOGO_PNG } from '../common'
+import { doError } from '../common'
 //import { commandCallit } from './commands/commandCallit'
 //import { commandAsk } from './commands/commandAsk'
-import { Header } from './components/header'
+import { buildHeader } from './helpers/header'
 import { HELP_PANE, HELP_MARKDOWN, HELP_TEXT } from './helpers/help'
 import { footerText, refresh } from './helpers/footer'
 import { registeredCommands } from './helpers/commands'
 import { loadSkillOptions } from './helpers/skills'
 import { deleteV8 } from './helpers/actions'
 
+let nextCardId = 0
+//const awayCards = new Set<string>()
+
 async function test($: EngineInterface) {
-  const answer = await $.ui.ask('Are you sure you want to test', ['Delete', 'Cancel']).catch(() => undefined)
-  if (answer !== 'Delete') return
-  await $.process.run(['rm', '-rf', 'v8'])
-    .then(({ exitCode, stderr }) => {
-      if (exitCode === 0) $.ui.toast('v8 folder deleted')
-      else $.ui.toast(`delete v8 failed: ${stderr.trim()}`)
-    })
+  const id = `${CARD}-${++nextCardId}`
+  await $.ui.place({ id })
 }
 
 const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 let openHelpId = ''
 
+const PLUGIN = 'sencha-hub'
+const CARD = 'sencha-card'
+const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
+
+// type CardElements = Pick<
+//   ReturnType<EngineInterface['ui']['resolve']>,
+//   'Box' | 'Text' | 'Button'
+// >;
+
+// function putCardAway($: EngineInterface, id: string): void {
+//   awayCards.add(id)
+//   $.ui.invalidate('ui.render')
+// }
+
+const cardTexts = new Map<string, string>()
+
+async function sendToAgentHost($: EngineInterface, text: string): Promise<void> {
+  if (!AGENT_HOST_URL) {
+    $.ui.log('Agent host URL is not set')
+    return
+  }
+  const res = await $.http.fetch(AGENT_HOST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  })
+  $.ui.log(`Agent host responded ${res.status}`)
+}
+
+async function card($: EngineInterface, e: any, id: string) {
+  let { Box, Text, Input, Button } = $.ui.resolve(e);
+  const { header } = await buildHeader($, e)
+  return (
+    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
+      {header}
+      <Input
+        key={`agent-text-${id}`}
+        label="Text:"
+        placeholder="Text to send"
+        value={cardTexts.get(id) ?? ''}
+        onInput={(value: string) => {
+          cardTexts.set(id, value)
+        }}
+        onSubmit={(value: string) => {
+          cardTexts.set(id, value)
+          sendToAgentHost($, value).catch(err => doError($, err))
+        }}
+      />
+      <Button
+        key="post-agent-host"
+        label="Send to agent host"
+        onPress={() => {
+          sendToAgentHost($, cardTexts.get(id) ?? '').catch(err => doError($, err))
+        }}
+      />
+    </Box>
+  )
+}
+
 export const register: Register = on => {
 
+  // // Every block of the model's reply comes through here once, as text, before it is stored.
+  // on('session.append', { door: 'response' }, async ($, e, next) => {
+  //   const said = e.message.content.some(
+  //     block => block.type === 'text' && typeof block.text === 'string' && WORD.test(block.text),
+  //   )
+
+  //   if (said && (await goesOffByItself($))) {
+  //     await fireworks($)
+  //   }
+
+  //   return next(e)
+  // })
+
+  on('ui.render', { component: 'Placed' }, async ($, e, next) => {
+    const id = e.props.id
+    if (e.props.plugin !== PLUGIN || !id.startsWith(`${CARD}-`)) {
+      return next(e)
+    }
+    return card($, e, id)
+  })
+
   on('session.start', async ($, e, next) => {
+    const id = `${CARD}-${++nextCardId}`
+    await $.ui.place({ id })
     await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
     //await $.command.register({ name: 'callit', description: 'call a tool' })
     //await $.command.register({ name: 'ask', description: 'ask example' })
@@ -35,7 +115,6 @@ export const register: Register = on => {
   on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
-
   // on('turn.complete', async ($, e, next) => {
   //   await refresh($)
   //   return next(e)
@@ -54,13 +133,12 @@ export const register: Register = on => {
     const footer = await footerText($)
     const ui = $.ui.resolve(e);
     const { Box, Text, Select } = ui;
-    const { Svg, Image, Client, Button } = ui as { Svg?: any; Image?: any; Client?: any; Button?: any }
+    const { Button } = ui as { Button?: any }
     const openHelp = openHelpId
     const toggleHelp = async (id: string) => {
       openHelpId = openHelpId === id ? '' : id
       $.ui.invalidate('ui.render')
     }
-    // pressing an action button clears any open help text
     const closeHelp = () => {
       if (openHelpId === '') return
       openHelpId = ''
@@ -86,31 +164,8 @@ export const register: Register = on => {
         {helpButton(id)}
       </Box>
     )
-    const headerImage = <Header Box={Box} Text={Text} Image={Image} logo={{ png: (await $.fs.read(`${$.plugin.root}/${LOGO_PNG}`, { as: 'bytes' })).base64 }} name="Sencha Hub" version={await versionString($)} />
-    const headerSvg = <Header Box={Box} Text={Text} Svg={Svg} logo={await $.fs.read(`${$.plugin.root}/${LOGO_SVG}`)} name="Sencha Hub" version={await versionString($)} />
-    let header;
-    let rowMarginTop;
-    let rowMarginBottom;
-    if (e.surface === 'desktop') {
-      header = headerSvg;
-      rowMarginTop = 0.8;
-      rowMarginBottom = 0.8;
-    }
-    if (e.surface === 'mobile') {
-      header = headerSvg;
-      rowMarginTop = 0.8;
-      rowMarginBottom = 0.8;
-    }
-    if (e.surface === 'terminal') {
-      header = headerImage;
-      rowMarginTop = 0.3;
-      rowMarginBottom = 0.3;
-    }
-    if (e.surface === 'vscode') {
-      header = headerSvg;
-      rowMarginTop = 0.2;
-      rowMarginBottom = 0.2;
-    }
+
+    const { header, rowMarginTop, rowMarginBottom } = await buildHeader($, e)
 
     const beneath = await next(e)
     let marginBottom = 0;
@@ -163,7 +218,10 @@ export const register: Register = on => {
           {hasSteps && withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err)) }} />)}
           {hasTree && withHelp('tree', <Button key="sencha-tree" label="Tree" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('delete-v8', <Button key="delete-v8" label="delete v8 folder" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
-          {withHelp('test', <Button key="test" label="test" onPress={() => { closeHelp(); test($).catch(err => doError($, err)) }} />)}
+          {withHelp('test', <Button key="test" label="test" onPress={() => {
+            closeHelp();
+            test($).catch(err => doError($, err))
+          }} />)}
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
         </Box>

@@ -27,11 +27,6 @@ export type Message = {
 declare module 'claude-code' {
   interface PluginState {
     'sencha-hub': {
-      // lines: { name: string }[];
-      // history: Message[];
-      // run: UpgradeRun; 
-      // steps: UpgradeStep[]; 
-      // messages: Message[]
       percent: number | null
       tokens: number | null
       window: number | null
