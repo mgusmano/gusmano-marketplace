@@ -1,0 +1,233 @@
+// Context Bar: what is filling my context window?
+//   Above the prompt, the window as one stacked bar, a color per category as /context
+//   draws them (system prompt, tools, MCP tools, memory files, skills, messages, free),
+//   with a legend of tokens and shares and where auto-compaction runs. It refreshes after
+//   each turn and a /clear. /context-bar shows or hides it, and the choice is kept across sessions.
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { Reading, Slice } from '../types'
+import { bandsFile, orderRows, parseOrder, stackBands } from './bands'
+
+const MIN_WIDTH = 20 // narrower than this, the bar is not drawn
+const SPLIT = '   '
+// /context's theme gives several rows the same grey, so each used row gets its own color, in order.
+const PALETTE = ['#7aa2f7', '#7dcfff', '#bb9af7', '#9ece6a', '#e0af68', '#f7768e', '#73daca', '#ff9e64', '#c0caf5']
+const MESSAGES = '#d97757' // the row that grows, in the accent color
+const FREE = '#808080' // a mid grey thin line reads as empty on dark and light themes alike
+const BUFFER = '#808080'
+const GLYPH = { used: '█', free: '─', buffer: '░' } as const
+
+// Held by the host, so the bar survives a hot reload of this file.
+const reading = atom({ plugin: 'context-bar', key: 'reading' } as const, null as Reading | null)
+const isHidden = atom({ plugin: 'context-bar', key: 'isHidden' } as const, false)
+const legendOpen = atom({ plugin: 'context-bar', key: 'legendOpen' } as const, false) // the category list is collapsed by default
+
+let bandOrder: Promise<string[]> | undefined // read once per session: restart to apply
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    const r = await next(e)
+    await $.command.register({ name: 'context-bar', description: 'Show or hide the context window bar above the prompt' }).catch(() => {}) // a name Claude Code already has is refused: start anyway
+    const hidden = (await $.store.get('isHidden').catch(() => undefined)) === true
+    await update($, isHidden, () => hidden)
+    void refresh($).catch(() => {})
+    return r
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    const r = await next(e)
+    if (!e.agentId) await refresh($).catch(() => {}) // a subagent's turn fills its own window, not this one
+    return r
+  })
+
+  on('session.compact', async ($, e, next) => {
+    const r = await next(e)
+    if (!e.agentId && 'messages' in r) void refresh($).catch(() => {}) // a /compact empties the window without a turn ending
+    return r
+  })
+
+  // A /clear starts a new session with no session.start and no turn yet: read the new window once the
+  // end step's time bound has passed (a read still running at it would be aborted).
+  on('session.end', async ($, e, next) => {
+    const r = await next(e)
+    if (e.reason !== 'clear') return r
+    await update($, reading, () => null) // the old window is gone
+    const hidden = (await $.store.get('isHidden').catch(() => undefined)) === true
+    await update($, isHidden, () => hidden) // a hidden bar stays hidden in the new session
+    const left = next.budget.remainingMs
+    try {
+      $.clock.after(Number.isFinite(left) ? left : 0, () => void refresh($).catch(() => {}))
+    } catch {
+      // no clock: the next turn refreshes
+    }
+    return r
+  })
+
+  on('command.run', { command: 'context-bar' }, async $ => {
+    const hidden = await update($, isHidden, h => !h)
+    await $.store.set('isHidden', hidden).catch(() => {})
+    if (!hidden) await refresh($).catch(() => {})
+    return { text: hidden ? 'Context bar hidden. /context-bar shows it again' : 'Context bar on' }
+  })
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const rest = await next(e) // what other mods and Claude Code draw here stays, drawn above the box so one-row mods stay visible
+    const r = await read($, reading)
+    //$.ui.log(`r ${JSON.stringify(r,null,2)}`)
+    if (e.props.hasSurvey || (await read($, isHidden)) || !r) return rest
+    const { Box, Text, Button } = $.ui.resolve(e)
+    const expanded = await read($, legendOpen)
+    const inner = e.props.bodyColumns - 4 // the border and padding take 4 cells
+    if (inner < MIN_WIDTH) return rest
+
+    //const head = `${tokens(r.total)} ${r.total} of ${tokens(r.window)} ${r.window}${r.compactsAt ? ` · compacts at ${tokens(r.compactsAt)}` : ''}`
+    const head = `${r.total.toLocaleString('en-US')} of ${r.window.toLocaleString('en-US')}${r.compactsAt ? ` · compacts at ${tokens(r.compactsAt)}` : ''}`
+    const pct = ` ${r.percent}% `
+    const level = r.compactsAt ? r.total / r.compactsAt : r.total / r.window
+    const mine = (
+      <Box flexDirection="column" borderStyle="round" borderColor="inactive" paddingX={1}>
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text wrap="truncate-end">
+            <Text color="#d97757">{'◆ '}</Text>
+            <Text>context</Text>
+          </Text>
+          <Text wrap="truncate-start">
+            <Text dimColor>{`${head} `}</Text>
+            <Text bold color="black" backgroundColor={level >= 0.9 ? 'red' : level >= 0.7 ? 'yellow' : 'green'}>{pct}</Text>
+          </Text>
+          <Button key="refresh-context" label="refresh" onPress={() => { refresh($).catch(() => {}) }} />
+          <Button key="toggle-legend" label={expanded ? 'hide list' : 'list'} onPress={() => { void update($, legendOpen, open => !open); $.ui.invalidate('ui.render') }} />
+        </Box>
+        <Text>
+          {cells(r, inner).map(c => (
+            <Text color={c.color}>{c.text}</Text>
+          ))}
+        </Text>
+        {expanded && legend(r, inner).map(line => (
+          <Text wrap="truncate-end">
+            {line.length === 0 ? ' ' : line.map((s, i) => (
+              <Text>
+                {i > 0 && <Text>{SPLIT}</Text>}
+                <Text color={s.color}>{s.kind === 'used' ? '■ ' : `${GLYPH[s.kind]} `}</Text>
+                <Text dimColor={s.kind !== 'used'}>{`${s.name} `}</Text>
+                <Text bold={s.kind === 'used'}>{tokens(s.tokens)}</Text>
+                {s.kind === 'used' && <Text dimColor>{` ${share(s.tokens, r.window)}`}</Text>}
+              </Text>
+            ))}
+          </Text>
+        ))}
+      </Box>
+    )
+    return stackBands(rest, 'context-bar', mine, 'below', await (bandOrder ??= readBandOrder($).catch(() => []))) // below what other mods draw, unless the band order says otherwise
+  })
+
+  // Claude Code 2.1.323+: the engine stacks each plugin's row; the band order sorts them here.
+  on('ui.render', { component: 'AbovePromptList' }, async ($, e, next) => {
+    bandOrder ??= readBandOrder($).catch(() => [])
+    const rows = orderRows(e.props.rows, await bandOrder)
+    return next(rows ? { ...e, props: { ...e.props, rows } } : e)
+  })
+}
+
+// The band order file, as the claude-code-mods checklist saves it; [] on any error.
+async function readBandOrder($: EngineInterface): Promise<string[]> {
+  const file = bandsFile(await $.env.get('CLAUDE_CONFIG_DIR'), await $.env.get('HOME'))
+  return file && (await $.fs.exists(file)) ? parseOrder(await $.fs.read(file)) : []
+}
+
+// Forgets the cached band order, for tests.
+export function resetBandOrder() {
+  bandOrder = undefined
+}
+
+// Asks the engine for /context's breakdown, estimated locally (no token-count calls).
+async function refresh($: EngineInterface) {
+  if (await read($, isHidden)) return
+  const usage = await $.session.usage({ breakdown: 'summary' })
+  const b = usage.context.breakdown
+  if (!b || !(b.rawMaxTokens > 0)) return // no window to measure against
+  const pct = await $.env.get('CLAUDE_AUTOCOMPACT_PCT_OVERRIDE').catch(() => undefined)
+  const pctOverride = pct ? parseFloat(pct) : undefined // parsed as auto-compaction parses it
+  await update($, reading, () => toReading(b, pctOverride))
+}
+
+// The breakdown's threshold leaves out CLAUDE_AUTOCOMPACT_PCT_OVERRIDE; auto-compaction applies it
+// as min(threshold, effective window * pct / 100) when 0 < pct <= 100. The effective window (the
+// window less room for output) is what the threshold sits a fixed 13k buffer below.
+const AUTOCOMPACT_BUFFER = 13_000
+export function compactPoint(threshold: number, pctOverride?: number) {
+  if (!(pctOverride !== undefined && pctOverride > 0 && pctOverride <= 100)) return threshold
+  return Math.min(threshold, Math.floor((threshold + AUTOCOMPACT_BUFFER) * (pctOverride / 100)))
+}
+
+export function toReading(b: {
+  categories: { name: string; tokens: number; color: string; kind: string }[]
+  totalTokens: number
+  rawMaxTokens: number
+  percentage: number
+  autoCompactThreshold?: number
+  isAutoCompactEnabled: boolean
+}, pctOverride?: number): Reading {
+  const slices: Slice[] = b.categories
+    .filter(c => c.kind !== 'deferred' && c.tokens > 0)
+    .map(c => ({ name: c.name.toLowerCase(), tokens: c.tokens, color: c.color, kind: c.kind as Slice['kind'] }))
+  const order = { used: 0, free: 1, buffer: 2 }
+  slices.sort((x, y) => order[x.kind] - order[y.kind]) // stable: used rows keep /context's order
+  let next = 0
+  for (const s of slices) {
+    s.color = s.kind === 'free' ? FREE : s.kind === 'buffer' ? BUFFER : s.name === 'messages' ? MESSAGES : PALETTE[next++ % PALETTE.length]!
+  }
+  return {
+    slices,
+    total: b.totalTokens,
+    window: b.rawMaxTokens,
+    percent: b.percentage,
+    compactsAt: b.isAutoCompactEnabled && b.autoCompactThreshold !== undefined
+      ? compactPoint(b.autoCompactThreshold, pctOverride)
+      : undefined,
+  }
+}
+
+// The bar as runs of cells: each slice gets its share of `width`, a used one at least one cell.
+export function cells(r: Reading, width: number) {
+  const sizes = r.slices.map(s => Math.max(s.kind === 'used' ? 1 : 0, Math.round((s.tokens / r.window) * width)))
+  // Rounding leaves the sum a few cells off: free space takes the difference first, then the largest slices.
+  let diff = width - sizes.reduce((a, n) => a + n, 0)
+  const isUsed = (i: number) => r.slices[i]!.kind === 'used'
+  const order = r.slices.map((_, i) => i).sort((a, b) => Number(isUsed(a)) - Number(isUsed(b)) || sizes[b]! - sizes[a]!)
+  for (const i of order) {
+    if (diff === 0) break
+    const size = Math.max(isUsed(i) ? 1 : 0, sizes[i]! + diff)
+    diff -= size - sizes[i]!
+    sizes[i] = size
+  }
+  return r.slices.map((s, i) => ({ color: s.color, kind: s.kind, text: GLYPH[s.kind].repeat(sizes[i]!) })).filter(c => c.text !== '')
+}
+
+// The legend, packed into lines no wider than `width`.
+// one entry per line, largest first. Free space and the auto-compact buffer go below a blank line, as their own group.
+// `width` is kept for the callers, which no longer wrap entries.
+export function legend(r: Reading, _width: number) {
+  const bySize = (a: Slice, b: Slice) => b.tokens - a.tokens
+  const used = r.slices.filter(s => s.kind === 'used').sort(bySize)
+  const rest = r.slices.filter(s => s.kind !== 'used').sort(bySize)
+  const lines: Slice[][] = used.map(s => [s])
+  if (rest.length > 0) {
+    lines.push([]) // the blank line between the groups
+    lines.push(...rest.map(s => [s]))
+  }
+  return lines
+}
+
+export function tokens(n: number) {
+  if (n >= 1_000_000) return `${+(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`
+  return String(n)
+}
+
+export function share(n: number, window: number) {
+  const p = (n / window) * 100
+  if (p > 0 && p < 0.1) return '<0.1%'
+  return `${p >= 10 ? Math.round(p) : +p.toFixed(1)}%`
+}

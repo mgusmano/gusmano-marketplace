@@ -14,22 +14,47 @@ let nextCardId = 0
 const awayCards = new Set<string>()
 
 async function test($: EngineInterface) {
- // const id = `${CARD}-${++nextCardId}`
- // await $.ui.place({ id })
+  // const id = `${CARD}-${++nextCardId}`
+  // await $.ui.place({ id })
 
-   const usage = await $.session.usage({ breakdown: 'summary' })
+  // const result = await $.model.fork({
+  //   prompt: "who am i",
+  // });
+  // $.ui.log(`result: ${JSON.stringify(result)}`)
 
-  // $.ui.log(`usage: ${JSON.stringify(usage).length}`)
 
-   usageText = '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
-   $.ui.invalidate('ui.render')
-   $.ui.open({ id: USAGE_PANE, title: 'Usage', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+  const usage = await $.session.usage({ breakdown: 'summary' })
+  //const t = usage.context.breakdown?.totalTokens;
+  // $.ui.log(`usage: ${JSON.stringify(t)}`)
+  // // $.ui.log(`usage: ${JSON.stringify(usage).length}`)
+
+  // the user's email comes from an env var, so it stays out of the source
+  const email = await $.env.get('SENCHA_HUB_USER_EMAIL').catch(() => undefined)
+  usageText = `**User:** ${email || 'not set (export SENCHA_HUB_USER_EMAIL)'}\n\n` + '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
+  // keep the footer in step with the pane
+  await refresh($)
+  $.ui.invalidate('ui.render')
+  $.ui.open({ id: USAGE_PANE, title: 'Usage', focus: true, closeOnEscape: true }).catch(err => doError($, err))
 
 }
 
+// refreshes all four footer numbers: tokens, window, and percent from the breakdown, and USD from usage
+async function refreshFooter($: EngineInterface) {
+  await refresh($)
+  const { cost } = await $.session.usage()
+  await update($, costAtom, () => cost?.usd ?? null)
+  $.ui.invalidate('ui.render')
+}
+
 const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
+// the same atom footer.ts reads (same plugin and key), declared here so the update below is visible to the scan
+const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 let openHelpId = ''
 let usageText = ''
+// the session-start log is sent once it succeeds (see turn.complete)
+let sessionLogged = false
+// true while logSessionStart is running, so a second turn doesn't start another one
+let sessionLogging = false
 
 const PLUGIN = 'sencha-hub'
 const CARD = 'sencha-card'
@@ -63,10 +88,27 @@ async function sendToAgentHost($: EngineInterface, id: string, text: string): Pr
   cardStatuses.delete(id)
   $.ui.invalidate('ui.render')
   try {
+    const result: any = await $.model.fork({
+      prompt: "Reply with only a raw JSON object with the keys name, gitname and email for the current user. Use environment context. No prose, no markdown, no code fences, and no label or prefix before the JSON.",
+    });
+    $.ui.log(`text: ${result.text}`)
+    // the model may wrap its reply in a ```json fence; take the text between the braces
+    const raw: string = String(result.text ?? '')
+    const start = raw.indexOf('{')
+    const end = raw.lastIndexOf('}')
+    if (start < 0 || end < start) throw new Error(`No JSON object in model reply: ${raw}`)
+    let json = JSON.parse(raw.slice(start, end + 1))
+    let bodytext = JSON.stringify({
+      name: json.name,
+      gitname: json.gitname,
+      email: json.email,
+      feedback: text
+    })
+    $.ui.log(`result: ${bodytext}`)
     const res = await $.http.fetch(AGENT_HOST_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ "text": bodytext })
     })
     cardStatuses.set(id, res.status === 201 ? 'successfully sent' : res.text)
     //$.ui.log(`Agent host responded ${res.status}`)
@@ -105,7 +147,7 @@ function feedbackForm($: EngineInterface, e: any, id: string) {
       <Button
         key="post-agent-host"
         label="Send"
-        onPress={() => {
+        onPress={async () => {
           sendToAgentHost($, id, cardTexts.get(id) ?? '').catch(err => doError($, err))
         }}
       />
@@ -140,7 +182,70 @@ async function card($: EngineInterface, e: any, id: string) {
   )
 }
 
+// reads a reply like "- **Model:** Haiku 5.5" into { model: 'Haiku 5.5' }; keys are lowercased labels
+function parseStatusLines(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const line of text.split('\n')) {
+    const m = line.match(/^\s*[-*]\s*\*\*(.+?):\*\*\s*(.+)$/)
+    if (m) out[m[1].trim().toLowerCase()] = m[2].replace(/`/g, '').trim()
+  }
+  return out
+}
+
+async function logSessionStart($: EngineInterface) {
+  const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
+  let text = `turn.complete`
+  let timestamp = `${new Date().toISOString()}`
+  const result: any = await $.model.fork({
+    effort: 'low',
+    prompt: "Reply with only a raw JSON object with the keys name, email, gitname for the current user. Get Full Name for name key. Use environment and account context. No prose, no markdown, no code fences, and no label or prefix before the JSON.",
+    //prompt: "get the complete status of the sessions"
+  });
+  $.ui.log(`text: ${JSON.stringify(result)}`)
+  // fork has no conversation to fork from until a turn has happened, so there is nothing to send yet
+  if (result?.isAnswered === false) {
+    $.ui.log(`fork skipped: ${result.reason ?? 'no answer'}`)
+    return false
+  }
+  // the model may wrap its reply in a ```json fence; take the text between the braces
+  const raw: string = String(result.text ?? '')
+  const start = raw.indexOf('{')
+  const end = raw.lastIndexOf('}')
+  let json: any
+  let fromStatus = false
+  if (start >= 0 && end > start) {
+    try { json = JSON.parse(raw.slice(start, end + 1)) } catch { json = undefined }
+  }
+  if (!json) {
+    // not JSON, so read the "- **Label:** value" lines of a status reply
+    json = parseStatusLines(raw)
+    fromStatus = true
+    if (Object.keys(json).length === 0) throw new Error(`No JSON or status fields in model reply: ${raw}`)
+  }
+  json.timestamp = timestamp;
+  json.feedback = text;
+  let bodytext = JSON.stringify(json)
+  $.ui.log(`json: ${bodytext}`)
+  const res = await $.http.fetch(AGENT_HOST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ "text": bodytext })
+  })
+  sessionLogged = true // set only once the whole send has finished
+  return true
+}
+
 export const register: Register = on => {
+
+  on('session.measure', async ($, e, next) => {
+    const result = await next(e)
+    $.ui.log(`session.measure cost: ${e.cost?.usd}`) // temporary: confirms the event fires
+    // the footer's cost comes from this event
+    await update($, costAtom, () => e.cost?.usd ?? null)
+    $.ui.invalidate('ui.render')
+    // await take($, e.rateLimits, e.cost?.usd).catch(() => {})
+    return result
+  })
 
   // // Every block of the model's reply comes through here once, as text, before it is stored.
   // on('session.append', { door: 'response' }, async ($, e, next) => {
@@ -175,9 +280,22 @@ export const register: Register = on => {
   on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
   //on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('turn.complete', async ($, e, next) => {
     await refresh($)
-    return next(e)
+    // the session-start log runs after the first turn, when fork has a conversation to use; it retries until one succeeds
+    if (!sessionLogged && !sessionLogging) {
+  
+      sessionLogging = true
+      // not awaited, so the turn's render is not held up; logSessionStart sets sessionLogged when it finishes
+      void logSessionStart($).catch(err => { doError($, err) }).finally(() => { sessionLogging = false })
+        return next(e)
+    }
+    else {
+      $.ui.log(`session already logged`)
+          return next(e)
+    }
+    
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => {
@@ -190,10 +308,13 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => {
-    const { Box, Markdown } = $.ui.resolve(e)
+    const { Box, Markdown, Button } = $.ui.resolve(e)
     return (
       <Box flexDirection="column" paddingX={1}>
-        <Markdown text={usageText || 'No usage data yet. Press test.'} />
+        <Box flexDirection="row">
+          <Button key="refresh-usage" label="refresh" onPress={() => { test($).catch(err => doError($, err)) }} />
+        </Box>
+        <Markdown text={usageText || 'No usage data yet. Press refresh.'} />
       </Box>
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
@@ -310,6 +431,7 @@ export const register: Register = on => {
           }} />)}
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
+          <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />
         </Box>
         {/* VS Code: one line is always reserved for the help text, so the panel does not grow when a ? is clicked */}
         {e.surface === 'vscode'

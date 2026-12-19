@@ -12,16 +12,18 @@ export const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, nul
 export async function refresh($: EngineInterface) {
   try {
     //const { version, base, builtAt } = await $.session.version()
-    const { context, cost } = await $.session.usage()
+    // same call as the usage pane, so the footer and the pane read the same numbers
+    const { context } = await $.session.usage({ breakdown: 'summary' })
     let fill: Fill;
-    fill = context.tokens ?? null
+
+    fill = context.breakdown?.totalTokens ?? null;
+    //fill = context.tokens ?? null
     await update($, tokensAtom, () => fill)
-    fill = context.window ?? null
+    // the window is the breakdown's raw max, the same figure context-bar uses (context.window is not)
+    fill = context.breakdown?.rawMaxTokens ?? context.window ?? null
     await update($, windowAtom, () => fill)
-    fill = context.percent ?? null
+    fill = context.breakdown?.percentage ?? context.percent ?? null
     await update($, percentAtom, () => fill)
-    fill = cost?.usd ?? null
-    await update($, costAtom, () => fill)
   } catch {
     // keep the last reading
   }
@@ -36,6 +38,5 @@ export async function footerText($: EngineInterface): Promise<string> {
   const windowValFormatted = formatCount(windowVal)
   const percentVal = await read($, percentAtom)
   const costVal = await read($, costAtom)
-  const costValSmall = Math.round((costVal ?? 0) * 100) / 100
-  return `${tokensValFormatted}/${windowValFormatted} (${percentVal ?? 0}%) $${costValSmall.toFixed(2)}`
+  return `${tokensValFormatted}/${windowValFormatted} (${percentVal ?? 0}%) $${(costVal ?? 0).toFixed(2)}`
 }
