@@ -22,6 +22,12 @@
   "privacyPolicyUrl": "https://www.onewave-ai.com/privacy",
   "termsOfServiceUrl": "https://github.com/mgusmano/gusmano-marketplace",
   "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ]
+    },
     "extjs-tools": {
       "type": "stdio",
       "command": "node",

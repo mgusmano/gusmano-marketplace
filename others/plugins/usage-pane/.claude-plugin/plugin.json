@@ -1,0 +1,13 @@
+{
+  "name": "usage-pane",
+  "version": "0.2.0",
+  "description": "Pane showing this session's cost, rate limits and context, plus the organization's month-to-date API spend from the Admin API",
+  "userConfig": {
+    "adminKey": {
+      "type": "string",
+      "title": "Anthropic Admin API key",
+      "description": "An organization Admin API key (sk-ant-admin...), used to read the cost report",
+      "sensitive": true
+    }
+  }
+}

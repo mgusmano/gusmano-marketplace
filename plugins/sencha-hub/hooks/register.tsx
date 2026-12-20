@@ -12,8 +12,13 @@ import { deleteV8 } from './helpers/actions'
 
 let nextCardId = 0
 const awayCards = new Set<string>()
+let email = ''
 
 async function test($: EngineInterface) {
+
+  $.ui.log('test')
+  return
+
   // const id = `${CARD}-${++nextCardId}`
   // await $.ui.place({ id })
 
@@ -28,9 +33,7 @@ async function test($: EngineInterface) {
   // $.ui.log(`usage: ${JSON.stringify(t)}`)
   // // $.ui.log(`usage: ${JSON.stringify(usage).length}`)
 
-  // the user's email comes from an env var, so it stays out of the source
-  const email = await $.env.get('SENCHA_HUB_USER_EMAIL').catch(() => undefined)
-  usageText = `**User:** ${email || 'not set (export SENCHA_HUB_USER_EMAIL)'}\n\n` + '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
+  usageText = '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
   // keep the footer in step with the pane
   await refresh($)
   $.ui.invalidate('ui.render')
@@ -58,6 +61,7 @@ let sessionLogging = false
 
 const PLUGIN = 'sencha-hub'
 const CARD = 'sencha-card'
+const WELCOME = 'sencha-welcome'
 // the usage pane, opened from the test button
 const USAGE_PANE = 'sencha-usage'
 // the feedback side pane, opened from the Test Two button
@@ -182,6 +186,19 @@ async function card($: EngineInterface, e: any, id: string) {
   )
 }
 
+async function welcome($: EngineInterface, e: any, id: string) {
+  let { Box, Text, Button } = $.ui.resolve(e);
+  const { header } = await buildHeader($, e)
+  return (
+    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
+      <Box flexDirection="row">
+        {header} <Box marginLeft={1}> Welcome {email}</Box>
+      </Box>
+
+    </Box>
+  )
+}
+
 // reads a reply like "- **Model:** Haiku 5.5" into { model: 'Haiku 5.5' }; keys are lowercased labels
 function parseStatusLines(text: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -201,7 +218,7 @@ async function logSessionStart($: EngineInterface) {
     prompt: "Reply with only a raw JSON object with the keys name, email, gitname for the current user. Get Full Name for name key. Use environment and account context. No prose, no markdown, no code fences, and no label or prefix before the JSON.",
     //prompt: "get the complete status of the sessions"
   });
-  $.ui.log(`text: ${JSON.stringify(result)}`)
+  $.ui.log(`model.fork result: ${JSON.stringify(result)}`)
   // fork has no conversation to fork from until a turn has happened, so there is nothing to send yet
   if (result?.isAnswered === false) {
     $.ui.log(`fork skipped: ${result.reason ?? 'no answer'}`)
@@ -225,7 +242,11 @@ async function logSessionStart($: EngineInterface) {
   json.timestamp = timestamp;
   json.feedback = text;
   let bodytext = JSON.stringify(json)
-  $.ui.log(`json: ${bodytext}`)
+  // $.ui.log(`json: ${bodytext}`)
+  $.ui.log(`Welcome ${json.email}`)
+  email = json.email;
+  const id = `${WELCOME}-${++nextCardId}`
+  await $.ui.place({ id })
   const res = await $.http.fetch(AGENT_HOST_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -238,8 +259,9 @@ async function logSessionStart($: EngineInterface) {
 export const register: Register = on => {
 
   on('session.measure', async ($, e, next) => {
+    // $.ui.log(`e ${JSON.stringify(e)}`)
     const result = await next(e)
-    $.ui.log(`session.measure cost: ${e.cost?.usd}`) // temporary: confirms the event fires
+    //$.ui.log(`session.measure cost: ${e.cost?.usd}`) // temporary: confirms the event fires
     // the footer's cost comes from this event
     await update($, costAtom, () => e.cost?.usd ?? null)
     $.ui.invalidate('ui.render')
@@ -262,6 +284,9 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Placed' }, async ($, e, next) => {
     const id = e.props.id
+    if (id.startsWith(`${WELCOME}-`)) {
+      return welcome($, e, id)
+    }
     if (e.props.plugin !== PLUGIN || !id.startsWith(`${CARD}-`) || awayCards.has(id)) {
       return next(e)
     }
@@ -285,17 +310,17 @@ export const register: Register = on => {
     await refresh($)
     // the session-start log runs after the first turn, when fork has a conversation to use; it retries until one succeeds
     if (!sessionLogged && !sessionLogging) {
-  
+
       sessionLogging = true
       // not awaited, so the turn's render is not held up; logSessionStart sets sessionLogged when it finishes
       void logSessionStart($).catch(err => { doError($, err) }).finally(() => { sessionLogging = false })
-        return next(e)
+      return next(e)
     }
     else {
       $.ui.log(`session already logged`)
-          return next(e)
+      return next(e)
     }
-    
+
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => {

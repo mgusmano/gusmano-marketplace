@@ -23,6 +23,7 @@ export const register: Register = on => {
   let sessionId = ''
 
   on('session.start', async ($, e, next) => {
+    $.ui.log(`session.start`)
     sessionCwd = e.cwd
     sessionId = await $.session.id()
     setSessionTag(sessionId)
@@ -281,11 +282,38 @@ export const register: Register = on => {
             {test(Button)}
             <Box marginTop={1}><Text color="yellow" italic>STEPS</Text></Box>
             {dropped.length > 0 ? <Box marginTop={1}><Text color="error">{`expander props: dropped ${dropped.join(', ')}`}</Text></Box> : null}
-            {e.surface !== 'vscode' ? <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} /> : null}
+
+            {sections().map((section, idx) => {
+              const titleColor =
+                section.status === 'runs' ? 'warning'
+                  : section.status === 'done' ? 'success'
+                    : section.status === 'fail' ? 'error'
+                      : 'white'
+              const meta = [section.message, section.detail, section.subject].filter(Boolean).join(' · ')
+              return (
+                <Box key={String(idx)} flexDirection="row" height={1} overflow="hidden">
+                  <Box width={3} flexShrink={0}>
+                    <Text color={titleColor}>{' ●'}</Text>
+                  </Box>
+                  <Box width={11} flexShrink={0} overflow="hidden">
+                    <Text color="cyan" wrap="truncate-end">{section.title || 'Untitled'}</Text>
+                  </Box>
+                  {meta ? (
+                    <Box flexDirection="row" flexShrink={1} overflow="hidden">
+                      <Text color="white" wrap="truncate-end">{meta}</Text>
+                    </Box>
+                  ) : null}
+                </Box>
+              )
+            })}
+
             {bottom(Button)}
           </Box>
         )
       }
+      //             <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} />
+      //             {e.surface !== 'vscode' ? <Client key="expander" module="./components/expander.tsx" props={expander satisfies ExpanderProps} /> : null}
+
       if (e.surface === 'mobile') {
         return (<Text>mobile not yet supported</Text>)
       }

@@ -81,6 +81,7 @@ function dump(tree: unknown): string {
 
 const Expander: ClientModule<ExpanderProps, Local> = (props, surface) => {
   const { Box, Text, Code } = surface.elements
+      return <Box flexDirection="column">mjg b</Box>
   try {
     let state = surface.state
     if (state === undefined) {
@@ -323,7 +324,7 @@ const Expander: ClientModule<ExpanderProps, Local> = (props, surface) => {
       surface.post({ debug: text })
     }
 
-    return <Box flexDirection="column">{b}</Box>
+    return <Box flexDirection="column">mjg b{b}</Box>
   }
   catch (error) {
     return (<Text>Error</Text>)
