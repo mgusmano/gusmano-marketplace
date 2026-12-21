@@ -294,6 +294,7 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
+    $.ui.log(`sencha-hub session.start`)
     // const id = `${CARD}-${++nextCardId}`
     // await $.ui.place({ id })
     await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })

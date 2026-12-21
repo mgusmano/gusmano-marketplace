@@ -1,6 +1,6 @@
 {
   "name": "sencha-tree",
-  "version": "0.0.128",
+  "version": "0.0.129",
   "description": "Shows the project's file tree in a side pane and highlights each file while Claude edits it",
   "types": "./types/index.d.ts",
   "displayName": "Sencha Tree",
