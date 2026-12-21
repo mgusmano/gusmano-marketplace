@@ -28,7 +28,6 @@ export function subjectOf(e: ToolCallInput): string | undefined {
 }
 
 export const PANE = 'sencha'
-
 let cursor = 0
 
 export function progressCursor(): number {

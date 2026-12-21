@@ -20,7 +20,7 @@ const STALE_MS = 120000
 // Folders never worth drawing.
 const SKIP = new Set([
   'node_modules', '.git', '.next', 'dist', 'build', '.turbo', '.cache',
-  '.DS_Store', '.sencha', 'coverage',
+  '.DS_Store', '.sencha', 'coverage', '.playwright-mcp',
 ])
 
 // Tools that change a file.

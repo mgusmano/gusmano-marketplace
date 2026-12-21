@@ -10,8 +10,9 @@ import {
 } from './helpers'
 import { versionString, doError, LOGO_SVG, LOGO_PNG } from '../common'
 import { commandSteps } from './commands/commandSteps'
-import type { ExpanderProps } from './components/expander'
+//import type { ExpanderProps } from './components/expander'
 import { Header } from './components/header'
+import { Steps } from './components/steps'
 import {
   sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, addItem, addSection,
   addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn, parentToolOf,
@@ -23,7 +24,6 @@ export const register: Register = on => {
   let sessionId = ''
 
   on('session.start', async ($, e, next) => {
-    $.ui.log(`session.start`)
     sessionCwd = e.cwd
     sessionId = await $.session.id()
     setSessionTag(sessionId)
@@ -107,7 +107,8 @@ export const register: Register = on => {
     const message = `time: ${dur}`;
     const result = await next(e)
     await addSection($, 'turn.complete', message, undefined, { agent: e.agentId })
-    const usage = `${'usage'}: ${JSON.stringify(result?.usage)}`
+    // spaces after the commas and colons give the row word breaks, so it wraps inside the pane instead of running off the right edge
+    const usage = `${'usage'}: ${JSON.stringify(result?.usage)?.replace(/,/g, ', ').replace(/:/g, ': ')}`
     await addItemToLatestSection($, usage, '#c4b5fd')
     return result;
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -283,29 +284,19 @@ export const register: Register = on => {
             <Box marginTop={1}><Text color="yellow" italic>STEPS</Text></Box>
             {dropped.length > 0 ? <Box marginTop={1}><Text color="error">{`expander props: dropped ${dropped.join(', ')}`}</Text></Box> : null}
 
-            {sections().map((section, idx) => {
-              const titleColor =
-                section.status === 'runs' ? 'warning'
-                  : section.status === 'done' ? 'success'
-                    : section.status === 'fail' ? 'error'
-                      : 'white'
-              const meta = [section.message, section.detail, section.subject].filter(Boolean).join(' · ')
-              return (
-                <Box key={String(idx)} flexDirection="row" height={1} overflow="hidden">
-                  <Box width={3} flexShrink={0}>
-                    <Text color={titleColor}>{' ●'}</Text>
-                  </Box>
-                  <Box width={11} flexShrink={0} overflow="hidden">
-                    <Text color="cyan" wrap="truncate-end">{section.title || 'Untitled'}</Text>
-                  </Box>
-                  {meta ? (
-                    <Box flexDirection="row" flexShrink={1} overflow="hidden">
-                      <Text color="white" wrap="truncate-end">{meta}</Text>
-                    </Box>
-                  ) : null}
-                </Box>
-              )
-            })}
+            <Steps
+              ui={ui}
+              sections={expander.sections}
+              titleColor={expander.titleColor}
+              itemColor={expander.itemColor}
+              itemMonospace={expander.itemMonospace}
+              hoverBg={expander.hoverBg}
+              unicode={expander.unicode}
+              onToggle={(id, open) => {
+                toggleSection($, id, open).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err))
+              }}
+              onScroll={(id, offset) => { scrollSection(id, offset); $.ui.invalidate('ui.render') }}
+            />
 
             {bottom(Button)}
           </Box>

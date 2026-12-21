@@ -16,8 +16,8 @@ let email = ''
 
 async function test($: EngineInterface) {
 
-  $.ui.log('test')
-  return
+  //$.ui.log('test')
+  //return
 
   // const id = `${CARD}-${++nextCardId}`
   // await $.ui.place({ id })
@@ -33,7 +33,8 @@ async function test($: EngineInterface) {
   // $.ui.log(`usage: ${JSON.stringify(t)}`)
   // // $.ui.log(`usage: ${JSON.stringify(usage).length}`)
 
-  usageText = '```json\n' + JSON.stringify(usage, null, 2) + '\n```'
+  usageJson = JSON.stringify(usage, null, 2)
+  usageText = '```json\n' + usageJson + '\n```'
   // keep the footer in step with the pane
   await refresh($)
   $.ui.invalidate('ui.render')
@@ -54,6 +55,63 @@ const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 let openHelpId = ''
 let usageText = ''
+// the raw JSON, drawn with colored Text in VS Code, where the Markdown fence has no highlighting
+let usageJson = ''
+
+// the Log pane's rows, as drawn lines; filled by the Get button
+let logLines: { id: number; text: string }[] = []
+let logStatus = 'Press Get to load the log.'
+
+// Deletes every row of the hub log after the user confirms, then reloads the pane.
+async function deleteLog($: EngineInterface) {
+  const answer = await $.ui.ask('Are you sure you want to delete every row in the log?', ['Delete', 'Cancel']).catch(() => undefined)
+  if (answer !== 'Delete') return
+  // the delete key is read from .log-key in the plugin folder (gitignored); the plugin host does not pass shell environment variables
+  const keyPath = `${$.plugin.root}/.log-key`
+  const key = (await $.fs.exists(keyPath)) ? String(await $.fs.read(keyPath)).trim() : ''
+  if (!key) {
+    logStatus = 'Log delete is not set up: put the key in plugins/sencha-hub/.log-key.'
+    $.ui.invalidate('ui.render')
+    return
+  }
+  logStatus = 'Deleting…'
+  $.ui.invalidate('ui.render')
+  try {
+    const res = await $.http.fetch(LOG_URL, { method: 'DELETE', headers: { 'X-Log-Key': key } })
+    const body = JSON.parse(String(res.text ?? '')) as { ok: boolean; error?: string; deleted?: number | null }
+    if (res.status !== 200 || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
+    logLines = []
+    logStatus = 'No log rows yet.'
+    $.ui.toast(`Log deleted (${body.deleted ?? 0} rows)`)
+  } catch (err: any) {
+    logStatus = `Log could not be deleted: ${err?.message ?? String(err)}`
+  }
+  $.ui.invalidate('ui.render')
+}
+
+// Fetches the newest log rows from the hub Worker and redraws the Log pane.
+async function getLog($: EngineInterface) {
+  logStatus = 'Loading…'
+  $.ui.invalidate('ui.render')
+  try {
+    const res = await $.http.fetch(LOG_URL)
+    const body = JSON.parse(String(res.text ?? '')) as { ok: boolean; error?: string; rows?: { id: number; text: string }[] }
+    if (res.status !== 200 || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
+    const rows = body.rows ?? []
+    logLines = rows.map(r => ({ id: r.id, text: r.text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ') }))
+    logStatus = rows.length === 0 ? 'No log rows yet.' : ''
+  } catch (err: any) {
+    logLines = []
+    logStatus = `Log could not load: ${err?.message ?? String(err)}`
+  }
+  $.ui.invalidate('ui.render')
+}
+
+// The pane refuses a tree over 20,000 nodes, so each JSON line is one Text node (no per-token children).
+// Keys are cyan, other lines keep the default color. Every line is drawn.
+function jsonLine(line: string, Text: any, i: number) {
+  return <Text key={String(i)} color={/^\s*"[^"]*"\s*:/.test(line) ? 'cyan' : undefined}>{line}</Text>
+}
 // the session-start log is sent once it succeeds (see turn.complete)
 let sessionLogged = false
 // true while logSessionStart is running, so a second turn doesn't start another one
@@ -66,6 +124,9 @@ const WELCOME = 'sencha-welcome'
 const USAGE_PANE = 'sencha-usage'
 // the feedback side pane, opened from the Test Two button
 const FEEDBACK_PANE = 'sencha-feedback'
+// the Log pane: the rows of the hub's log table, fetched on demand with the Get button
+const LOG_PANE = 'sencha-log'
+const LOG_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
 const FEEDBACK_PANE_ID = 'side-pane'
 const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
 
@@ -192,7 +253,7 @@ async function welcome($: EngineInterface, e: any, id: string) {
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
       <Box flexDirection="row">
-        {header} <Box marginLeft={1}> Welcome {email}</Box>
+        {header} <Box marginLeft={1}> Welcome {email} (function)</Box>
       </Box>
 
     </Box>
@@ -243,7 +304,7 @@ async function logSessionStart($: EngineInterface) {
   json.feedback = text;
   let bodytext = JSON.stringify(json)
   // $.ui.log(`json: ${bodytext}`)
-  $.ui.log(`Welcome ${json.email}`)
+  $.ui.log(`Welcome ${json.email} (log)`)
   email = json.email;
   const id = `${WELCOME}-${++nextCardId}`
   await $.ui.place({ id })
@@ -334,16 +395,41 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => {
-    const { Box, Markdown, Button } = $.ui.resolve(e)
+    const { Box, Markdown, Button, Text } = $.ui.resolve(e)
     return (
       <Box flexDirection="column" paddingX={1}>
         <Box flexDirection="row">
           <Button key="refresh-usage" label="refresh" onPress={() => { test($).catch(err => doError($, err)) }} />
         </Box>
-        <Markdown text={usageText || 'No usage data yet. Press refresh.'} />
+        {e.surface === 'vscode' && usageJson
+          ? <Box flexDirection="column">{usageJson.split('\n').map((line, i) => jsonLine(line, Text, i))}</Box>
+          : <Markdown text={usageText || 'No usage data yet. Press refresh.'} />}
       </Box>
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
+  on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => {
+    const { Box, Text, Button } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column" paddingX={1}>
+        <Box flexDirection="row">
+          <Button key="log-get" label="Get" onPress={() => getLog($).catch(err => doError($, err))} />
+          <Button key="log-delete" label="Delete" onPress={() => deleteLog($).catch(err => doError($, err))} />
+          <Button key="log-close" label="close" onPress={() => $.ui.close({ id: LOG_PANE }).catch(() => undefined)} />
+        </Box>
+        {logLines.length === 0
+          ? <Text dimColor>{logStatus}</Text>
+          : logLines.map((row, i) => (
+              <Box key={String(i)} flexDirection="row">
+                <Text color="cyan">{String(row.id)}</Text>
+                <Box flexGrow={1}>
+                  <Text wrap="wrap">{row.text}</Text>
+                </Box>
+              </Box>
+            ))}
+      </Box>
+    )
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => {
     const { Box } = $.ui.resolve(e)
@@ -450,6 +536,10 @@ export const register: Register = on => {
           {withHelp('test', <Button key="test" label="test" onPress={() => {
             closeHelp();
             test($).catch(err => doError($, err))
+          }} />)}
+          {withHelp('log', <Button key="log" label="Log" onPress={() => {
+            closeHelp();
+            $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
           }} />)}
           {withHelp('test-two', <Button key="test-two" label="Feedback" onPress={() => {
             closeHelp();

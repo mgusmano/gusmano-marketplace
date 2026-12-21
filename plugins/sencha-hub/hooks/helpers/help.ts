@@ -10,6 +10,7 @@ export const HELP_TEXT: Record<string, string> = {
   'delete-v8': 'Deletes the v8 folder in the project after you confirm.',
   'test': 'test button',
   'test-two': 'Opens the Feedback side pane, where you can write feedback and send it to the agent host.',
+  'log': 'Opens the Log side pane. Press Get there to load the newest rows of the hub log.',
 }
 
 export const HELP_MARKDOWN = `# Sencha
