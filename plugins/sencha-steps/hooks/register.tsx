@@ -10,28 +10,42 @@ import {
 } from './helpers'
 import { versionString, doError, LOGO_SVG, LOGO_PNG } from '../common'
 import { commandSteps } from './commands/commandSteps'
-//import type { ExpanderProps } from './components/expander'
+//import type { ExpanderProps } from './components/ExpanderTypes'
 import { Header } from './components/header'
 import { Steps } from './components/steps'
 import {
-  sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, addItem, addSection,
-  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn, parentToolOf,
+  sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, toggleIds, addItem, addSection,
+  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn,
 } from './helpers/sections'
+
+// Adds one key: value field under a section. An array gets one row per element, each element kept on a single line as compact JSON. An object stays on one line too.
+async function addField($: any, key: string, value: unknown) {
+  if (Array.isArray(value)) {
+    await addItemToLatestSection($, `${key}:`, '#c4b5fd', true)
+    for (const el of value) {
+      await addItemToLatestSection($, JSON.stringify(el), '#c4b5fd', true)
+    }
+    return
+  }
+  await addItemToLatestSection($, `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`, '#c4b5fd', true)
+}
 
 export const register: Register = on => {
   let startedAt = 0
   let sessionCwd = ''
   let sessionId = ''
+  let startedSession = ''
 
   on('session.start', async ($, e, next) => {
     sessionCwd = e.cwd
     sessionId = await $.session.id()
+    // a repeated session.start for the same session adds nothing: no second section, no second time line
+    if (sessionId === startedSession) return next(e)
+    startedSession = sessionId
     setSessionTag(sessionId)
     await $.command.register({ name: 'sencha-steps', description: 'open the Sencha Steps side pane' })
     await addSection($, 'session.start', `cwd: ${e.cwd}`)
     await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true)
-    await addItemToLatestSection($, `cwd: ${e.cwd}`, '#c4b5fd', true)
-    await addItemToLatestSection($, `sessionid: ${await $.session.id()}`, '#c4b5fd', true)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -57,11 +71,15 @@ export const register: Register = on => {
   on('command.run', { command: 'sencha-steps' }, async $ => commandSteps($)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('prompt.submit', async ($, e, next) => {
-    await addSection($, 'prompt.submit', e.text)
+    // e.agentId is set when the prompt runs in a subagent's loop; the section shows it in parentheses
+    await addSection($, 'prompt.submit', e.text, undefined, { agent: (e as { agentId?: string }).agentId })
+    // the full prompt text under the title, in italic purple, so it can be read when the title row is truncated
+    await addItemToLatestSection($, `text: ${e.text}`, '#c084fc', true)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('turn.start', async ($, e, next) => {
+    //$.ui.log(`turn.start ${JSON.stringify(e)}`)
     let hasCommandMessage = false
     let isExtjsPrompt = false
     let isReExtPrompt = false
@@ -87,15 +105,36 @@ export const register: Register = on => {
     catch (error: any) {
       message = error.toString()
     }
-    await addSection($, 'turn.start', message, undefined, { agent: e.agentId })
+    await addSection($, 'turn.start', message, undefined, { agent: e.agentId, turnId: (e as { turnId?: string }).turnId })
     // every field the event carries, one line each under the section; for a subagent's turn, the Agent call
     // that started it, which is what the loop id correlates to
+    // keys already shown elsewhere in the section (the prompt in the title and text row, the agent and parent in
+    // the blue id rows, the command in the title meta) are not repeated as rows
+    const shownElsewhere = new Set(['text', 'agentId', 'command', 'turnId'])
     for (const [key, value] of Object.entries(e)) {
-      if (value === undefined) continue
-      await addItemToLatestSection($, `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`, '#c4b5fd', true)
+      if (value === undefined || shownElsewhere.has(key)) continue
+      await addField($, key, value)
     }
-    const parent = parentToolOf(e.agentId)
-    if (parent !== undefined) await addItemToLatestSection($, `parent tool_use_id (Agent call that started this subagent): ${parent}`, '#c4b5fd', true)
+    // open the pane for this turn, so it shows even when the slash command cannot run mid-turn. Not awaited: the
+    // open may never settle, and the turn must not wait on it. The host accepts focus only as true or left out.
+    // only when the prompt has a <command-message>…</command-message> tag whose text starts with "sencha-hub:"
+    // (compared without case, since the commands are written lowercase)
+    if (hasCommandMessage &&
+      (
+        inner.toLowerCase().startsWith('sencha-hub:') ||
+        inner.toLowerCase().startsWith('extjs') ||
+        inner.toLowerCase().startsWith('reext')
+      )) {
+      //$.ui.log(`yes`)
+      // the Tree runs its own command, so its listing and polling start; opening its pane by id alone left it empty.
+      // It opens first, and fails quietly if the sencha-tree plugin is not loaded.
+      // Steps opens its own pane; Sencha Hub opens the Tree pane (the host refuses another plugin's pane id)
+      Promise.resolve($.ui.open({ id: PANE, title: 'Steps', columns: 200 }))
+        .catch(err => $.ui.log(`steps pane open at turn.start failed: ${err?.message ?? String(err)}`))
+    }
+    else {
+      //$.ui.log(`not hasCommandMessage: ${hasCommandMessage}, inner: ${inner}`)
+    }
     startedAt = await $.clock.now()
     const nextE = await next(e)
     return nextE
@@ -115,15 +154,21 @@ export const register: Register = on => {
 
   on('tool.call', async ($, e, next) => {
     let isProgress = false;
-    if (
-      (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__sencha-app-watch` ||
-      (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__extjs-lint-test`
-    ) {
-      isProgress = true;
-    }
+    // if (
+    //   (e.tool as string) === `mcp__plugin_sencha-hub_reext-tools__reext-create-app` ||
+    //   (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__sencha-app-watch` ||
+    //   (e.tool as string) === `mcp__plugin_sencha-hub_extjs-tools__extjs-lint-test`
+    // ) {
+    //   isProgress = true;
+    // }
     if ('progress' in e) {
-      isProgress = true;
+      if (e.progress === true) {
+        isProgress = true;
+        $.ui.log(`e.progress ${e.progress}`)
+      }
     }
+    //$.ui.log(`isProgress ${isProgress} tool: ${e.tool}`)
+    //$.ui.log(`isProgress ${isProgress} e: ${JSON.stringify(e)}`)
     let stop = false;
     let out: any;
     let detail: string | undefined
@@ -144,10 +189,11 @@ export const register: Register = on => {
     const sectionId = await addSection($, 'tool.call', e.tool, detail, { status: 'runs', agent: e.agentId, subagent, toolId })
     for (const [key, value] of Object.entries(e)) {
       if (key === 'tool' || key === 'tool_use_id' || value === undefined) continue
-      const text = typeof value === 'string' ? value : JSON.stringify(value)
-      await addItemToLatestSection($, `${key}: ${text}`, '#c4b5fd', true)
+      await addField($, key, value)
     }
     let theResult;
+    // a tool that throws must still leave its section as failed, not stuck on "runs" (the "..." glyph)
+    try {
     if (isProgress) {
       // The tool's own result can arrive before its last progress lines. Keep polling until the
       // progress says it is done, so every line lands in this section before the next tool starts.
@@ -210,6 +256,10 @@ export const register: Register = on => {
     else {
       out = await next(e)
       theResult = out;
+    }
+    } catch (err) {
+      setSectionStatus($, sectionId, 'fail')
+      throw err
     }
     const failed = theResult != null && (theResult.isError === true || theResult.deny !== undefined)
     if (failed === true) {
@@ -296,6 +346,7 @@ export const register: Register = on => {
                 toggleSection($, id, open).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err))
               }}
               onScroll={(id, offset) => { scrollSection(id, offset); $.ui.invalidate('ui.render') }}
+              onToggleIds={(id, open) => { toggleIds($, id, open) }}
             />
 
             {bottom(Button)}

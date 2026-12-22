@@ -8,7 +8,7 @@ const CONTEXT = 3
 // Past this many cells of LCS table, the middle is shown as one remove and one add.
 const MAX_CELLS = 4_000_000
 // Drawn diffs stay under the Code element's character limit.
-const MAX_CHARS = 90_000
+const MAX_CHARS = 50_000
 
 function splitLines(text: string) {
   return text === '' ? [] : text.replace(/\n$/, '').split('\n')

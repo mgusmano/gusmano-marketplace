@@ -1,12 +1,15 @@
-import { WINDOW, type ExpanderItem, type ExpanderProps, type ExpanderSection, type ExpanderView } from '../components/expander'
+import { WINDOW } from '../components/steps'
+import type { StepsItem, StepsProps, StepsSection, StepsView } from '../components/stepsTypes'
 
 // Every step's details are kept in one JSON file per session, keyed by step id:
 //   { "section-1": { "title": "...", "message": "...", "detail": "...", "subject": "...", "status": "...", "items": [...] } }
 // Memory holds only the step headers, plus the lines of a step while it is expanded (read from the file when it opens).
 // The host's file API reads and rewrites whole files, so writes are batched: changes wait in `dirty` and `waiting`,
 // and one write carries everything that arrived while the previous write ran. File work runs one step at a time.
-type Line = string | ExpanderItem
+type Line = string | StepsItem
 type Stored = { title: string; message?: string; detail?: string; subject?: string; status?: string; items: Line[] }
+
+let list: StepsSection[] = []
 
 let storeFile: string | undefined
 let queue: Promise<unknown> = Promise.resolve()
@@ -14,6 +17,7 @@ let writeQueued = false
 const dirty = new Set<string>()             // step ids whose header or lines changed since the last write
 const waiting: Record<string, Line[]> = {}  // lines not yet written, per step id
 const counts: Record<string, number> = {}   // lines per step, for the header's total
+let sectionSeq = 0                          // the last section number handed out; never reset
 const loading = new Set<string>()           // steps whose lines are being read from the file
 // set only while an export runs: every step's lines, read from the file beforehand
 let exportLines: Map<string, Line[]> | undefined
@@ -111,22 +115,30 @@ function loadLines($: any, id: string): Promise<void> {
 }
 
 // every line of a step: from the export's snapshot, else the lines shown while it is open
-const allItems = (s: ExpanderSection): Line[] => exportLines?.get(s.id) ?? (s.items ?? [])
-const countOf = (s: ExpanderSection): number => counts[s.id] ?? (s.items?.length ?? 0)
+const allItems = (s: StepsSection): Line[] => exportLines?.get(s.id) ?? (s.items ?? [])
+const countOf = (s: StepsSection): number => counts[s.id] ?? (s.items?.length ?? 0)
 
 // every section starts with an id row: its session, tool and agent ids, in blue. It is built from the section's
 // fields each time it is drawn, not stored with the lines, so an id that arrives later (a subagent's id, set when
 // its Agent call finishes) still shows. Its rows count in the window and the scroll like any other line.
 const ID_COLOR = '#3b82f6'
 // one line each: session, tool, agent, parent (the Agent call that started this section's subagent)
-const idsLines = (s: ExpanderSection): string[] => [
-  `session: ${s.session || '-'}`,
-  `tool: ${s.toolId || '-'}`,
-  `agent: ${s.agent || '-'}`,
-  `parent: ${s.parentTool || '-'}`,
+const idsLines = (s: StepsSection): string[] => [
+  `session ID: ${s.session || '-'}`,
+  `turn ID: ${s.turnId || '-'}`,
+  `tool ID: ${s.toolId || '-'}`,
+  `agent ID: ${s.agent || '-'}`,
+  `parent ID: ${s.parentTool || '-'}`,
 ]
-const idRows = (s: ExpanderSection): ExpanderItem[] => idsLines(s).map(text => ({ text, color: ID_COLOR }))
-const rowsOf = (s: ExpanderSection): number => countOf(s) + idsLines(s).length
+const idRows = (s: StepsSection): StepsItem[] => idsLines(s).map(text => ({ text, color: ID_COLOR }))
+// the IDs sit in a sub-expander: a header row titled IDs, closed at first; this is each section's open state
+const idsOpen: Record<string, boolean> = {}
+const idsHeader = (s: StepsSection): StepsItem => ({ text: 'IDs', color: ID_COLOR, idsToggle: true, idsOpen: !!idsOpen[s.id] })
+export function toggleIds($: any, id: string, open: boolean) {
+  idsOpen[id] = open
+  $.ui.invalidate('ui.render')
+}
+const rowsOf = (s: StepsSection): number => countOf(s) + 1 + (idsOpen[s.id] ? idsLines(s).length : 0)
 
 // opens or closes steps. Opening reads the lines from the file; closing drops them from memory (they stay in the file).
 // resolves once every opened step has its lines, so the drawing that follows shows them
@@ -151,14 +163,14 @@ export function setSessionTag(id: string) {
   sessionTag = id
 }
 
-let list: ExpanderSection[] = []
+//let list: StepsSection[] = []
 // scroll offset per section id; the client only ever sees the window at this offset
 let scrolls: Record<string, number> = {}
 // a section follows the end of its list as items arrive, until it is scrolled off the end
 let follow: Record<string, boolean> = {}
 
 // latest set of sections, for the UI and anything else that reads section data
-export function sections(): ExpanderSection[] {
+export function sections(): StepsSection[] {
   return list
 }
 
@@ -176,14 +188,15 @@ const cleanData = (value: any, path: string, dropped: string[]): any => {
 }
 
 // only an expanded section is drawn, so only its window of items is sent
-const view = (s: ExpanderSection): ExpanderView => {
+const view = (s: StepsSection): StepsView => {
   const { items: all = [], ...rest } = s
   const total = rowsOf(s)
   const offset = s.expanded ? Math.min(scrolls[s.id] ?? 0, Math.max(0, total - WINDOW)) : 0
-  return { ...rest, items: s.expanded ? [...idRows(s), ...all].slice(offset, offset + WINDOW) : [], total, offset }
+  const items = [idsHeader(s), ...(idsOpen[s.id] ? idRows(s) : []), ...all]
+  return { ...rest, idsOpen: !!idsOpen[s.id], items: s.expanded ? items.slice(offset, offset + WINDOW) : [], total, offset }
 }
 
-const maxOffset = (s?: ExpanderSection) => (s ? Math.max(0, rowsOf(s) - WINDOW) : 0)
+const maxOffset = (s?: StepsSection) => (s ? Math.max(0, rowsOf(s) - WINDOW) : 0)
 
 export function scrollSection(id: string, offset: number) {
   const max = maxOffset(list.find(x => x.id === id))
@@ -193,11 +206,11 @@ export function scrollSection(id: string, offset: number) {
 }
 
 // Every section is sent: the expander draws every header and trims rows to fit the tree limit, so no step is lost.
-function fittingSections(): ExpanderView[] {
+function fittingSections(): StepsView[] {
   return list.map(view)
 }
 
-export function expanderProps(dropped: string[] = []): ExpanderProps {
+export function expanderProps(dropped: string[] = []): StepsProps {
   return {
     sections: cleanData(fittingSections(), 'sections', dropped),
     titleColor: 'cyan',
@@ -248,12 +261,14 @@ export function parentToolOf(agentId?: string): string | undefined {
   return agentId ? spawnedBy[agentId] : undefined
 }
 
-export async function addSection($: any, title?: string, name?: string, value?: string, step?: Pick<ExpanderSection, 'status' | 'subject' | 'agent' | 'subagent' | 'toolId'>) {
+export async function addSection($: any, title?: string, name?: string, value?: string, step?: Pick<StepsSection, 'status' | 'subject' | 'agent' | 'subagent' | 'toolId' | 'turnId'>) {
   if (name === undefined) { name = '' }
-  const n = list.length + 1
+  // a counter that never goes back, so an id is never reused after a clear (a reused id would load the old section's saved lines)
+  sectionSeq += 1
+  const n = sectionSeq
   const id = `section-${n}`
   // the session id (once the session has started) is drawn ahead of the name, in the second column
-  const section: ExpanderSection = { id, title: title ?? `section ${n}`, message: name, items: [], expanded: true }
+  const section: StepsSection = { id, title: title ?? `section ${n}`, message: name, items: [], expanded: true }
   if (sessionTag) section.session = sessionTag
   if (value !== undefined) section.detail = value
   if (step?.status !== undefined) section.status = step.status
@@ -263,6 +278,8 @@ export async function addSection($: any, title?: string, name?: string, value?: 
   if (step?.subagent) section.subagent = step.subagent
   // the tool_use_id of this call, and of the Agent call that started the subagent this section runs in
   if (step?.toolId) section.toolId = step.toolId
+  // the turn this section ran in, from the turn.start event
+  if (step?.turnId) section.turnId = step.turnId
   const parent = step?.agent ? spawnedBy[step.agent] : undefined
   if (parent) section.parentTool = parent
   list = [
@@ -277,7 +294,7 @@ export async function addSection($: any, title?: string, name?: string, value?: 
   return id
 }
 
-export function setSectionStatus($: any, id: string, status: ExpanderSection['status']) {
+export function setSectionStatus($: any, id: string, status: StepsSection['status']) {
   list = list.map(s => (s.id === id ? { ...s, status } : s))
   markDirty($, id)
   $.ui.invalidate('ui.render')
@@ -341,7 +358,7 @@ export function resetSections($: any) {
 const TITLE_COLUMN = 17
 const titleWidth = () => Math.max(TITLE_COLUMN, ...list.map(s => s.title.length))
 // the second column of a section's header line: its status, message, detail and subject
-const metaOf = (s: ExpanderSection) => [s.session, s.agent, s.toolId, s.subagent, s.message, s.detail, s.subject].filter(Boolean).join(' · ')
+const metaOf = (s: StepsSection) => [s.session, s.agent, s.toolId, s.subagent, s.message, s.detail, s.subject].filter(Boolean).join(' · ')
 export function expanderText(): string {
   const width = titleWidth()
   return list.map(s => {
@@ -599,7 +616,7 @@ export async function writeExpanderFile($: any, given?: string) {
 export async function runTests($: any) {
   const wait = 0;
   for (let i = 0; i < 10; i++) {
-    await addSection($, `new section ${i}`)
+    await addSection($, `new section ${i}`, `new message ${i}`)
     await $.clock.sleep(wait)
     const count = 700 + Math.floor(Math.random() * 6)
     for (let j = 0; j < count; j++) {

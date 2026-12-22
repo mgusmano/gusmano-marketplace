@@ -36,6 +36,10 @@ const activity = atom({ plugin: 'sencha-tree', key: 'activity' } as const, [], {
 const changed = atom({ plugin: 'sencha-tree', key: 'changed' } as const, [], { shape: 'paths-1' })
 // These root folders start closed; every other folder is shown open.
 const closed = atom({ plugin: 'sencha-tree', key: 'closed' } as const, ['.claude', '.opencode', 'ext'], { shape: 'paths-2' })
+// Folders an edit must never open on its own: an edit inside them leaves them closed.
+const STAY_CLOSED = ['ext']
+// The folders an edit to `path` opens: its ancestors, minus the ones that stay closed.
+const toOpen = (path: string) => ancestors(path).filter(d => !STAY_CLOSED.includes(d))
 const rev = atom({ plugin: 'sencha-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
 const selected = atom({ plugin: 'sencha-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
 // Edited files the person has switched to show in full, rather than as a diff.
@@ -48,7 +52,7 @@ const baselines = atom({ plugin: 'sencha-tree', key: 'baselines' } as const, [] 
 // Baselines larger than this are not kept, so the diff falls back to git.
 const MAX_BASELINE_CHARS = 1_000_000
 // Most characters of a file the pane draws; the Code element draws up to 100,000.
-const MAX_SHOWN_CHARS = 90_000
+const MAX_SHOWN_CHARS = 50_000
 
 // Ripple colour and row tint per phase, and the words beside the name.
 const LOOK: Record<Phase, { ring: string; tint: string; text: 'suggestion' | 'warning' | 'success'; label: string }> = {
@@ -198,7 +202,7 @@ async function mark($: EngineInterface, path: string, phase: Phase) {
   const at = await $.clock.now()
   await update($, activity, list => [...list.filter(a => a.path !== path), { path, phase, at }])
   if (phase !== 'done') {
-    await update($, closed, dirs => dirs.filter(d => !ancestors(path).includes(d)))
+    await update($, closed, dirs => dirs.filter(d => !toOpen(path).includes(d)))
     $.clock.after(150, () => {
       void $.ui.scroll({ to: { key: `file:${path}` }, in: PANE, block: 'center' }).catch(() => undefined)
     })
@@ -393,7 +397,7 @@ export const register: Register = on => {
           for (const dir of ancestors(path)) listings.delete(dir)
         }
         for (const path of changedNow) {
-          await update($, closed, dirs => dirs.filter(d => !ancestors(path).includes(d)))
+          await update($, closed, dirs => dirs.filter(d => !toOpen(path).includes(d)))
           await mark($, path, 'done')
         }
         if (changedNow.length > 0) {

@@ -9,8 +9,10 @@ export const HELP_TEXT: Record<string, string> = {
   'tree': "Opens the project's file tree pane.",
   'delete-v8': 'Deletes the v8 folder in the project after you confirm.',
   'test': 'test button',
+  'test-it': 'Runs the same usage check as test: reads the session usage and opens the Usage pane.',
   'test-two': 'Opens the Feedback side pane, where you can write feedback and send it to the agent host.',
   'log': 'Opens the Log side pane. Press Get there to load the newest rows of the hub log.',
+  'refresh-footer': 'Refreshes the footer numbers: tokens, context window, percent and cost.',
 }
 
 export const HELP_MARKDOWN = `# Sencha

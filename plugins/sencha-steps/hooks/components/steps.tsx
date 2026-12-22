@@ -1,48 +1,8 @@
 import { CHEVRON_CLOSED, CHEVRON_OPEN, CIRCLE_FILLED, CIRCLE_NERD } from './icons'
+import type { Row, StepsItem, StepsProps, StepsView } from './stepsTypes'
 
 // rows of an expanded section the host sends at a time; scrolling moves this window
 export const WINDOW = 10
-
-export type StepsItem = { text: string; color?: string; dim?: boolean; italic?: boolean }
-export type StepsStatus = 'runs' | 'done' | 'fail'
-export type StepsSection = {
-  id: string
-  title: string
-  message?: string
-  status?: StepsStatus
-  subject?: string
-  detail?: string
-  // the session id, drawn in light gray ahead of the message
-  session?: string
-  // the subagent loop's id, for a section run by a subagent; drawn in light gray after the session id
-  agent?: string
-  // the label of a tool call that starts a subagent ("subagent call (type)"); drawn in amber
-  subagent?: string
-  // the tool_use_id of the call this section is for; drawn in light gray
-  toolId?: string
-  // for a section run by a subagent: the tool_use_id of the Agent call that started that subagent; light gray
-  parentTool?: string
-  items?: (string | StepsItem)[]
-  expanded?: boolean
-}
-// what the host gives for a section: `items` is only the window at `offset`, `total` the whole list
-export type StepsView = Omit<StepsSection, 'items'> & {
-  items: (string | StepsItem)[]
-  total: number
-  offset: number
-}
-export type StepsProps = {
-  sections: StepsView[]
-  titleColor?: string
-  itemColor?: string
-  // draw rows that use the default item color with the host's code font
-  itemMonospace?: boolean
-  hoverBg?: string
-  unicode?: boolean
-  // which section the pointer is over, if any, for the hover background; the host owns hover state
-  hover?: { sec: string; row: number } | null
-}
-type Row = { text: string; color?: string; dim?: boolean; italic?: boolean }
 
 const toRows = (items?: (string | StepsItem)[]): Row[] =>
   (items ?? []).map(i => (typeof i === 'string' ? { text: i } : i))
@@ -57,21 +17,33 @@ const clean = (value: string | undefined, max = ROW_CHARS): string => {
 }
 
 // A tree past 100,000 characters serialized unmounts the pane. The limit leaves room for the host's own wrapping.
-const TREE_LIMIT = 80_000
+// the host cuts a pane past ~100,000 drawn characters; the tree keeps well under that, leaving room for the header and buttons
+const TREE_LIMIT = 60_000
 // the smallest step keeps a short meta (the prompt's start), so a long tree never blanks the message
 const CAPS: [number, number][] = [[160, 400], [80, 160], [40, 60], [24, 40]]
 
 // the gray behind a section title: a fixed-width box, so every title fills its column
 const TITLE_BG = '#2a3138'
 
-const measure = (x: unknown): number => JSON.stringify(x)?.length ?? 0
+// the characters a tree draws: every string in an element's props and children, walked recursively. Counting the
+// drawn text (not the JSON of the element) is what the host's pane limit is measured in.
+const measure = (x: any): number => {
+  if (x == null || typeof x === 'boolean') return 0
+  if (typeof x === 'string' || typeof x === 'number') return String(x).length
+  if (Array.isArray(x)) return x.reduce((n: number, y) => n + measure(y), 0)
+  if (typeof x === 'object') {
+    const props = x.props ?? x
+    return Object.values(props).reduce((n: number, v) => n + (typeof v === 'function' ? 0 : measure(v)), 0)
+  }
+  return 0
+}
 
 /**
  * The sections as a list of elements, drawn with the expander's layout: a caret or dot gutter, the title column,
  * the meta column, the rows of an expanded section (windowed, with a scrollbar), and a status color on the title.
  * Called from a render with the surface's `$`/`e` (see register.tsx); the caller supplies `Box` and `Text`.
  */
-export function Steps({ ui, sections, onToggle, onScroll, ...props }: { ui: any; sections: StepsView[]; onToggle?: (id: string, open: boolean) => void; onScroll?: (id: string, offset: number) => void } & Omit<StepsProps, 'sections'>): any {
+export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, ...props }: { ui: any; sections: StepsView[]; onToggle?: (id: string, open: boolean) => void; onScroll?: (id: string, offset: number) => void; onToggleIds?: (id: string, open: boolean) => void } & Omit<StepsProps, 'sections'>): any {
   const { Box, Text, Code, Button } = ui
   const cap = WINDOW
   const caretOpen = props.unicode ? '▼' : CHEVRON_OPEN
@@ -85,17 +57,21 @@ export function Steps({ ui, sections, onToggle, onScroll, ...props }: { ui: any;
     try {
       const items = toRows(sec.items).slice(0, rows)
       const hasItems = sec.total > 0
-      const glyph = hasItems ? (sec.expanded ? caretOpen : caretClosed) : (props.unicode ? CIRCLE_FILLED : CIRCLE_NERD)
+      // a tool call still running shows "..." in place of the caret; once done, the caret comes back
+      const running = sec.title === 'tool.call' && sec.status === 'runs'
+      // every other section keeps the expander caret, whether or not it has rows yet
+      const glyph = running ? '...' : (sec.expanded ? caretOpen : caretClosed)
       const maxScroll = Math.max(0, sec.total - cap)
       const clipped = Boolean(sec.expanded) && sec.total > cap
       const shown = sec.expanded ? items : []
       const barSize = clipped ? Math.max(1, Math.round((cap * cap) / sec.total)) : 0
       const barPos = clipped && maxScroll > 0 ? Math.round((sec.offset * (cap - barSize)) / maxScroll) : 0
       const titleColor =
-        sec.status === 'runs' ? 'warning'
-          : sec.status === 'done' ? 'success'
-            : sec.status === 'fail' ? 'error'
-              : props.titleColor
+        sec.title !== 'tool.call' && sec.status !== 'runs' && sec.status !== 'fail' ? '#2dd4bf'
+          : sec.status === 'runs' ? 'warning'
+            : sec.status === 'done' ? 'success'
+              : sec.status === 'fail' ? 'error'
+                : props.titleColor
       // the first column is as wide as the longest title (at least 11), so the second column lines up in every section
       const titleCol = Math.max(11, ...sections.map(s => Math.min(s.title.length, titleCap)))
       const title = clean(sec.title, titleCap)
@@ -103,6 +79,8 @@ export function Steps({ ui, sections, onToggle, onScroll, ...props }: { ui: any;
       const meta = clean([sec.message, sec.detail, sec.subject].filter(Boolean).join(' · '), metaCap)
       // the second column, in order: a subagent call in amber, then the rest
       const parts: { text: string; color?: string }[] = []
+      // the agent id of a tool call or prompt run in a subagent's loop, in parentheses in cyan, first
+      if (sec.agent) parts.push({ text: `(${clean(sec.agent, metaCap)})`, color: '#22d3ee' })
       if (meta) parts.push({ text: meta, color: 'white' })
       if (subagent) parts.push({ text: subagent, color: '#f59e0b' })
       const head = (
@@ -113,18 +91,22 @@ export function Steps({ ui, sections, onToggle, onScroll, ...props }: { ui: any;
           overflow="hidden"
           {...(hoverOn(sec.id, 0) ? { backgroundColor: props.hoverBg } : {})}
         >
-          <Box width={1} flexShrink={0}>
+          <Box width={5} flexShrink={0} height={1} overflow="hidden">
             {hasItems && onToggle
-              ? <Button key={`glyph-${sec.id}`} plain label={glyph} onPress={() => onToggle(sec.id, !sec.expanded)} />
-              : <Text color={titleColor}>{glyph}</Text>}
+              ? <Button key={`glyph-${sec.id}`} hover={{ color: 'white' }} onPress={() => onToggle(sec.id, !sec.expanded)}><Text color={titleColor}>{glyph}</Text></Button>
+              : <Text color={titleColor}>{` ${glyph}`}</Text>}
           </Box>
-          <Box width={titleCol + 1} flexShrink={0} overflow="hidden" marginLeft={1} marginRight={1}>
+          <Box width={titleCol + 1} flexShrink={0} overflow="hidden" marginRight={1}>
             <Text color={titleColor} wrap="truncate-end">{title}</Text>
           </Box>
           {clipped && onScroll ? (
-            <Box flexDirection="row" flexShrink={0}>
-              <Button key={`up-${sec.id}`} label="up" onPress={() => onScroll(sec.id, Math.max(0, sec.offset - 1))} />
-              <Button key={`down-${sec.id}`} label="down" onPress={() => onScroll(sec.id, Math.min(maxScroll, sec.offset + 1))} />
+            <Box flexDirection="row" flexShrink={0} height={1}>
+              <Box width={3} flexShrink={0} height={1}>
+                <Button key={`up-${sec.id}`} plain label=" ↑" onPress={() => onScroll(sec.id, Math.max(0, sec.offset - 1))} />
+              </Box>
+              <Box width={3} flexShrink={0} height={1}>
+                <Button key={`down-${sec.id}`} plain label=" ↓" onPress={() => onScroll(sec.id, Math.min(maxScroll, sec.offset + 1))} />
+              </Box>
             </Box>
           ) : null}
           {parts.length > 0 ? (
@@ -140,14 +122,21 @@ export function Steps({ ui, sections, onToggle, onScroll, ...props }: { ui: any;
         <Box
           key={`${sec.id}-${i}`}
           flexDirection="row"
-          marginBottom={i === shown.length - 1 ? 1 : 0}
+          marginBottom={0}
           overflow="hidden"
           {...(hoverOn(sec.id, 1 + i) ? { backgroundColor: props.hoverBg } : {})}
         >
-          <Box marginLeft={2} flexGrow={1} flexShrink={1} overflow="hidden">
-            {it.color === undefined && props.itemMonospace
-              ? <Code source={clean(it.text)} wrap="truncate-end" />
-              : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{clean(it.text)}</Text>}
+          <Box marginLeft={5} flexGrow={1} flexShrink={1} overflow="hidden">
+            {it.idsToggle && onToggleIds
+              ? <Box flexDirection="row" height={1} overflow="hidden">
+                  <Box width={5} flexShrink={0} height={1} overflow="hidden">
+                    <Button key={`ids-${sec.id}`} hover={{ color: '#93c5fd' }} onPress={() => onToggleIds(sec.id, !it.idsOpen)}><Text color={it.color}>{it.idsOpen ? caretOpen : caretClosed}</Text></Button>
+                  </Box>
+                  <Text color={it.color}>{it.text}</Text>
+                </Box>
+              : it.color === undefined && props.itemMonospace
+              ? <Code source={clean(it.text, it.italic ? Infinity : ROW_CHARS)} wrap="truncate-end" />
+              : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{clean(it.text, it.italic ? Infinity : ROW_CHARS)}</Text>}
           </Box>
           {clipped ? <Text>{i >= barPos && i < barPos + barSize ? '┃' : '│'}</Text> : null}
         </Box>

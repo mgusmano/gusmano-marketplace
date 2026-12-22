@@ -136,6 +136,8 @@ Use this skill to create an ExtJS application
 
 * Finalize
     * delete the .playwright-mcp folder from the root folder of the session and of the project
+    * delete any running playwright mcp instances from this turn
+    * delete any screen shot image files created during this turn
     * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if the dev server should be stopped (yes or no)
         * if yes, do the following: 
             * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.

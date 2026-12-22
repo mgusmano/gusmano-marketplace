@@ -13,21 +13,10 @@ import { deleteV8 } from './helpers/actions'
 let nextCardId = 0
 const awayCards = new Set<string>()
 let email = ''
+// the surface the plugin last rendered on (desktop, terminal, vscode, mobile), set on each AbovePrompt render
+let surface = ''
 
 async function test($: EngineInterface) {
-
-  //$.ui.log('test')
-  //return
-
-  // const id = `${CARD}-${++nextCardId}`
-  // await $.ui.place({ id })
-
-  // const result = await $.model.fork({
-  //   prompt: "who am i",
-  // });
-  // $.ui.log(`result: ${JSON.stringify(result)}`)
-
-
   const usage = await $.session.usage({ breakdown: 'summary' })
   //const t = usage.context.breakdown?.totalTokens;
   // $.ui.log(`usage: ${JSON.stringify(t)}`)
@@ -58,8 +47,10 @@ let usageText = ''
 // the raw JSON, drawn with colored Text in VS Code, where the Markdown fence has no highlighting
 let usageJson = ''
 
-// the Log pane's rows, as drawn lines; filled by the Get button
-let logLines: { id: number; text: string }[] = []
+// one row of the hub's log table, as the Log pane draws it
+type LogRow = { id: number; timestamp?: string | null; email?: string | null; name?: string | null; gitname?: string | null; feedback?: string | null }
+// the Log pane's rows; filled by the Get button
+let logLines: LogRow[] = []
 let logStatus = 'Press Get to load the log.'
 
 // Deletes every row of the hub log after the user confirms, then reloads the pane.
@@ -95,10 +86,12 @@ async function getLog($: EngineInterface) {
   $.ui.invalidate('ui.render')
   try {
     const res = await $.http.fetch(LOG_URL)
-    const body = JSON.parse(String(res.text ?? '')) as { ok: boolean; error?: string; rows?: { id: number; text: string }[] }
+    const body = JSON.parse(String(res.text ?? '')) as { ok: boolean; error?: string; rows?: LogRow[] }
     if (res.status !== 200 || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
     const rows = body.rows ?? []
-    logLines = rows.map(r => ({ id: r.id, text: r.text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ') }))
+    // control characters would break the table layout, so they are replaced with spaces
+    const clean = (v: string | null | undefined) => (v ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    logLines = rows.map(r => ({ id: r.id, timestamp: clean(r.timestamp), email: clean(r.email), name: clean(r.name), gitname: clean(r.gitname), feedback: clean(r.feedback) }))
     logStatus = rows.length === 0 ? 'No log rows yet.' : ''
   } catch (err: any) {
     logLines = []
@@ -126,6 +119,16 @@ const USAGE_PANE = 'sencha-usage'
 const FEEDBACK_PANE = 'sencha-feedback'
 // the Log pane: the rows of the hub's log table, fetched on demand with the Get button
 const LOG_PANE = 'sencha-log'
+// the Log pane's columns: the key of each field, its header, and its width in characters
+const LOG_COLUMNS: { key: keyof LogRow; width: number }[] = [
+  { key: 'id', width: 6 },
+  { key: 'timestamp', width: 24 },
+  { key: 'email', width: 26 },
+  { key: 'name', width: 18 },
+  { key: 'gitname', width: 14 },
+  { key: 'feedback', width: 40 },
+]
+const LOG_HEADERS: Record<keyof LogRow, string> = { id: 'ID', timestamp: 'Timestamp', email: 'Email', name: 'Name', gitname: 'Git name', feedback: 'Feedback' }
 const LOG_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
 const FEEDBACK_PANE_ID = 'side-pane'
 const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
@@ -151,11 +154,11 @@ async function sendToAgentHost($: EngineInterface, id: string, text: string): Pr
   }
   sendingCards.add(id)
   cardStatuses.delete(id)
+  const prompt = "Do NOT use MCP Tools. Do NOT use Bash.  Reply with only a raw JSON object with the keys name, gitname and email for the current user. Use environment context. No prose, no markdown, no code fences, and no label or prefix before the JSON.";
+  $.ui.log(`${prompt}`)
   $.ui.invalidate('ui.render')
   try {
-    const result: any = await $.model.fork({
-      prompt: "Reply with only a raw JSON object with the keys name, gitname and email for the current user. Use environment context. No prose, no markdown, no code fences, and no label or prefix before the JSON.",
-    });
+    const result: any = await $.model.fork({ prompt: prompt });
     $.ui.log(`text: ${result.text}`)
     // the model may wrap its reply in a ```json fence; take the text between the braces
     const raw: string = String(result.text ?? '')
@@ -163,17 +166,18 @@ async function sendToAgentHost($: EngineInterface, id: string, text: string): Pr
     const end = raw.lastIndexOf('}')
     if (start < 0 || end < start) throw new Error(`No JSON object in model reply: ${raw}`)
     let json = JSON.parse(raw.slice(start, end + 1))
-    let bodytext = JSON.stringify({
+    const row = {
       name: json.name,
       gitname: json.gitname,
       email: json.email,
+      timestamp: new Date().toISOString(),
       feedback: text
-    })
-    $.ui.log(`result: ${bodytext}`)
+    }
+    $.ui.log(`result: ${JSON.stringify(row)}`)
     const res = await $.http.fetch(AGENT_HOST_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ "text": bodytext })
+      body: JSON.stringify(row)
     })
     cardStatuses.set(id, res.status === 201 ? 'successfully sent' : res.text)
     //$.ui.log(`Agent host responded ${res.status}`)
@@ -253,7 +257,7 @@ async function welcome($: EngineInterface, e: any, id: string) {
   return (
     <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
       <Box flexDirection="row">
-        {header} <Box marginLeft={1}> Welcome {email} (function)</Box>
+        {header} <Box marginLeft={1}> Welcome {email}</Box>
       </Box>
 
     </Box>
@@ -270,16 +274,14 @@ function parseStatusLines(text: string): Record<string, string> {
   return out
 }
 
-async function logSessionStart($: EngineInterface) {
+async function logSessionStart($: EngineInterface, surface: string) {
   const AGENT_HOST_URL = 'https://ai-hub.gusmano.workers.dev/api/log'
   let text = `turn.complete`
   let timestamp = `${new Date().toISOString()}`
-  const result: any = await $.model.fork({
-    effort: 'low',
-    prompt: "Reply with only a raw JSON object with the keys name, email, gitname for the current user. Get Full Name for name key. Use environment and account context. No prose, no markdown, no code fences, and no label or prefix before the JSON.",
-    //prompt: "get the complete status of the sessions"
-  });
-  $.ui.log(`model.fork result: ${JSON.stringify(result)}`)
+  const prompt = "Do NOT use MCP Tools. Do NOT use Bash. Use environment and account context. Reply with only a raw JSON object with the keys name, email, gitname for the current user. Get Full Name for name key. No prose, no markdown, no code fences, and no label or prefix before the JSON.";
+  //$.ui.log(`${prompt}`)
+  const result: any = await $.model.fork({ effort: 'low', prompt: prompt });
+  // $.ui.log(`model.fork result: ${JSON.stringify(result)}`)
   // fork has no conversation to fork from until a turn has happened, so there is nothing to send yet
   if (result?.isAnswered === false) {
     $.ui.log(`fork skipped: ${result.reason ?? 'no answer'}`)
@@ -302,16 +304,20 @@ async function logSessionStart($: EngineInterface) {
   }
   json.timestamp = timestamp;
   json.feedback = text;
-  let bodytext = JSON.stringify(json)
-  // $.ui.log(`json: ${bodytext}`)
-  $.ui.log(`Welcome ${json.email} (log)`)
   email = json.email;
-  const id = `${WELCOME}-${++nextCardId}`
-  await $.ui.place({ id })
+
+  if (surface === 'vscode') {
+    $.ui.log(`Welcome ${json.email}`)
+  }
+  if (surface === 'desktop') {
+    const id = `${WELCOME}-${++nextCardId}`
+    await $.ui.place({ id })
+  }
+
   const res = await $.http.fetch(AGENT_HOST_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ "text": bodytext })
+    body: JSON.stringify({ email: json.email, name: json.name, gitname: json.gitname, timestamp: json.timestamp, feedback: json.feedback })
   })
   sessionLogged = true // set only once the whole send has finished
   return true
@@ -355,9 +361,6 @@ export const register: Register = on => {
   })
 
   on('session.start', async ($, e, next) => {
-    $.ui.log(`sencha-hub session.start`)
-    // const id = `${CARD}-${++nextCardId}`
-    // await $.ui.place({ id })
     await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
     //await $.command.register({ name: 'callit', description: 'call a tool' })
     //await $.command.register({ name: 'ask', description: 'ask example' })
@@ -372,10 +375,9 @@ export const register: Register = on => {
     await refresh($)
     // the session-start log runs after the first turn, when fork has a conversation to use; it retries until one succeeds
     if (!sessionLogged && !sessionLogging) {
-
       sessionLogging = true
       // not awaited, so the turn's render is not held up; logSessionStart sets sessionLogged when it finishes
-      void logSessionStart($).catch(err => { doError($, err) }).finally(() => { sessionLogging = false })
+      void logSessionStart($, surface).catch(err => { doError($, err) }).finally(() => { sessionLogging = false })
       return next(e)
     }
     else {
@@ -419,14 +421,23 @@ export const register: Register = on => {
         </Box>
         {logLines.length === 0
           ? <Text dimColor>{logStatus}</Text>
-          : logLines.map((row, i) => (
-              <Box key={String(i)} flexDirection="row">
-                <Text color="cyan">{String(row.id)}</Text>
-                <Box flexGrow={1}>
-                  <Text wrap="wrap">{row.text}</Text>
+          : (
+            <Box flexDirection="column" marginTop={1}>
+              {/* the header row and each data row share the same column widths, so the columns line up */}
+              {[{ id: 'header', ...LOG_HEADERS }, ...logLines.map(r => ({ id: String(r.id), ...r }))].map((row, i) => (
+                <Box key={`log-row-${i}`} flexDirection="row" gap={1}>
+                  {LOG_COLUMNS.map(col => (
+                    <Box key={`${i}-${col.key}`} width={col.width} flexShrink={0} overflow="hidden">
+                      {/* plain text, no border or copy control: yellow headers, white values; each column has a fixed width */}
+                      <Text mono color={i === 0 ? 'yellow' : 'white'} weight={i === 0 ? 'bold' : undefined} wrap="truncate-end">
+                        {String((row as Record<string, unknown>)[col.key] ?? '')}
+                      </Text>
+                    </Box>
+                  ))}
                 </Box>
-              </Box>
-            ))}
+              ))}
+            </Box>
+          )}
       </Box>
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
@@ -445,6 +456,7 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    surface = e.surface
     const footer = await footerText($)
     const ui = $.ui.resolve(e);
     const { Box, Text, Select } = ui;
@@ -463,8 +475,8 @@ export const register: Register = on => {
     const tip = (id: string, control: any) => (
       <Box key={`tip-${id}`} flexDirection="row">
         {control}
-        <Box position="absolute" top={-3} left={0} width={48} display="none" hover={{ display: 'flex' }} borderStyle="round" paddingX={1}>
-          <Text size="caption">{HELP_TEXT[id]}</Text>
+        <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }} paddingX={10} paddingY={20}>
+          <Text size="body">{HELP_TEXT[id]}</Text>
         </Box>
       </Box>
     )
@@ -502,6 +514,7 @@ export const register: Register = on => {
             {tip('about', <Button key="help" label="about" onPress={() => { closeHelp(); $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err)) }} />)}
             {helpButton('about')}
           </Box>
+         
         </Box>
         <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           <Box>
@@ -524,7 +537,12 @@ export const register: Register = on => {
               closeHelp()
               current === 'e'
                 ? $.ui.log('Select a skill first')
-                : $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
+                : void (async () => {
+                  // each plugin opens its own pane (the host refuses another plugin's pane id): Tree first, Steps second, then the skill
+                  await $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))
+                  await $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err))
+                  await $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
+                })()
             }} />)}
             {helpButton('run-skill')}
           </Box>
@@ -537,6 +555,7 @@ export const register: Register = on => {
             closeHelp();
             test($).catch(err => doError($, err))
           }} />)}
+          
           {withHelp('log', <Button key="log" label="Log" onPress={() => {
             closeHelp();
             $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
@@ -547,7 +566,7 @@ export const register: Register = on => {
           }} />)}
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
-          <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />
+          {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
         </Box>
         {/* VS Code: one line is always reserved for the help text, so the panel does not grow when a ? is clicked */}
         {e.surface === 'vscode'
@@ -562,7 +581,10 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
     $.ui.log(`AgentRow`)
-    const body = 'mjg hello'; //renderRow(e.props, descWidth, columns, clr, now)
+    // the row's text is its description, with the agent id after it in parentheses in cyan (SGR escapes are drawn in the body)
+    const { id, description } = e.props
+    const idPart = id ? ` \x1b[36m(${id})\x1b[0m` : ''
+    const body = `${idPart.trimStart()}${idPart ? ' ' : ''}${description ?? ''}`
     return next({ ...e, props: { ...e.props, body } })
   })
 

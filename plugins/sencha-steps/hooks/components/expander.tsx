@@ -1,48 +1,11 @@
 import type { ClientModule, RenderElement } from 'claude-code'
 
 import { CHEVRON_CLOSED, CHEVRON_OPEN, CIRCLE_FILLED, CIRCLE_NERD } from './icons'
+import type { ExpanderItem, ExpanderProps, ExpanderSection, ExpanderView } from './ExpanderTypes'
 
 // rows of an expanded section the host sends at a time; scrolling moves this window
 export const WINDOW = 10
 
-export type ExpanderItem = { text: string; color?: string; dim?: boolean; italic?: boolean }
-export type ExpanderStatus = 'runs' | 'done' | 'fail'
-export type ExpanderSection = {
-  id: string
-  title: string
-  message?: string
-  status?: ExpanderStatus
-  subject?: string
-  detail?: string
-  // the session id, drawn in light gray ahead of the message
-  session?: string
-  // the subagent loop's id, for a section run by a subagent; drawn in light gray after the session id
-  agent?: string
-  // the label of a tool call that starts a subagent ("subagent call (type)"); drawn in amber
-  subagent?: string
-  // the tool_use_id of the call this section is for (the tool call's own id); drawn in light gray
-  toolId?: string
-  // for a section run by a subagent: the tool_use_id of the Agent call that started that subagent; light gray
-  parentTool?: string
-  items?: (string | ExpanderItem)[]
-  expanded?: boolean
-}
-// what the client gets for a section: `items` is only the window at `offset`, `total` the whole list
-export type ExpanderView = Omit<ExpanderSection, 'items'> & {
-  items: (string | ExpanderItem)[]
-  total: number
-  offset: number
-}
-export type ExpanderProps = {
-  sections: ExpanderView[]
-  titleColor?: string
-  itemColor?: string
-  // draw rows that use the default item color (the progress lines) with the host's code font, so columns line up.
-  // Code takes no color, so these rows show in the default text color rather than itemColor.
-  itemMonospace?: boolean
-  hoverBg?: string
-  unicode?: boolean
-}
 type Row = { text: string; color?: string; dim?: boolean; italic?: boolean }
 type Local = {
   hover: { sec: string; row: number } | null
@@ -131,10 +94,11 @@ const Expander: ClientModule<ExpanderProps, Local> = (props, surface) => {
         const barSize = clipped ? Math.max(1, Math.round((cap * cap) / sec.total)) : 0
         const barPos = clipped && maxScroll > 0 ? Math.round((sec.offset * (cap - barSize)) / maxScroll) : 0
         const titleColor =
-          sec.status === 'runs' ? 'warning'
-            : sec.status === 'done' ? 'success'
-              : sec.status === 'fail' ? 'error'
-                : props.titleColor
+          sec.title !== 'tool.call' && sec.status !== 'runs' && sec.status !== 'fail' ? '#2dd4bf'
+            : sec.status === 'runs' ? 'warning'
+              : sec.status === 'done' ? 'success'
+                : sec.status === 'fail' ? 'error'
+                  : props.titleColor
         // the first column is as wide as the longest title (at least 11), so the second column lines up in every section
         const titleCol = Math.max(11,...props.sections.map(s => Math.min(s.title.length, titleCap)))
         const title = clean(sec.title, titleCap)
@@ -185,8 +149,8 @@ const Expander: ClientModule<ExpanderProps, Local> = (props, surface) => {
           >
             <Box marginLeft={3} flexShrink={1} overflow="hidden">
               {it.color === undefined && props.itemMonospace
-                ? <Code source={clean(it.text)} wrap="truncate-end" />
-                : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{clean(it.text)}</Text>}
+                ? <Code source={clean(it.text, it.italic ? Infinity : ROW_CHARS)} wrap="truncate-end" />
+                : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{clean(it.text, it.italic ? Infinity : ROW_CHARS)}</Text>}
             </Box>
             <Box flexGrow={1} />
 
