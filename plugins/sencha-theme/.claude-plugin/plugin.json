@@ -1,6 +1,6 @@
 {
   "name": "sencha-theme",
-  "version": "0.0.130",
+  "version": "0.0.131",
   "description": "A Sencha-themed look for the desktop and mobile apps",
   "types": "./types/index.d.ts",
   "displayName": "Sencha Theme",
