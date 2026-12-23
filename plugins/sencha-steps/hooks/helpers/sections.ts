@@ -18,6 +18,10 @@ const dirty = new Set<string>()             // step ids whose header or lines ch
 const waiting: Record<string, Line[]> = {}  // lines not yet written, per step id
 const counts: Record<string, number> = {}   // lines per step, for the header's total
 let sectionSeq = 0                          // the last section number handed out; never reset
+// the session file keeps every section ever written, and a plugin reload starts sectionSeq again at 0. So each load
+// names its sections with its own prefix: a new section never shares an id with a saved one, and its rows never
+// land under an old section's rows (the duplicated and misplaced details).
+const loadId = Date.now().toString(36)
 const loading = new Set<string>()           // steps whose lines are being read from the file
 // set only while an export runs: every step's lines, read from the file beforehand
 let exportLines: Map<string, Line[]> | undefined
@@ -138,7 +142,30 @@ export function toggleIds($: any, id: string, open: boolean) {
   idsOpen[id] = open
   $.ui.invalidate('ui.render')
 }
-const rowsOf = (s: StepsSection): number => countOf(s) + 1 + (idsOpen[s.id] ? idsLines(s).length : 0)
+// Details: every purple italic row of a step is one group, drawn under the step's IDs as a single expander named
+// Details, closed at first. Only one such expander per step, so an expanded step has at most two (IDs and Details).
+export const DETAILS = 'details'
+export const DETAILS_ROW: Partial<StepsItem> = { foldOf: DETAILS }
+const DETAILS_COLOR = '#c4b5fd'
+// the purple of a details row. A row counts as a detail by its colour too, so rows written before the tag existed (kept in the session file) still go under Details.
+const DETAIL_COLORS = new Set(['#c4b5fd', '#c084fc'])
+const isDetail = (i: Line): boolean => typeof i !== 'string' && (i.foldOf === DETAILS || DETAIL_COLORS.has(i.color ?? ''))
+const foldOpen: Record<string, boolean> = {}
+const foldKey = (id: string, group: string) => `${id}|${group}`
+const detailsOpen = (s: StepsSection): boolean => !!foldOpen[foldKey(s.id, DETAILS)]
+export function toggleFold($: any, id: string, group: string, open: boolean) {
+  foldOpen[foldKey(id, group)] = open
+  $.ui.invalidate('ui.render')
+}
+// the Details rows of a step, known while its lines are in memory (it is open)
+const detailCountOf = (s: StepsSection): number => (s.expanded ? (s.items ?? []).filter(isDetail).length : 0)
+const detailsHeader = (s: StepsSection): StepsItem => ({ text: 'Details', color: DETAILS_COLOR, italic: true, fold: DETAILS, foldOpen: detailsOpen(s) })
+const rowsOf = (s: StepsSection): number => {
+  const details = detailCountOf(s)
+  // a closed Details expander draws only its header row, not its rows
+  const drawn = countOf(s) - (detailsOpen(s) ? 0 : details)
+  return drawn + (details > 0 ? 1 : 0) + 1 + (idsOpen[s.id] ? idsLines(s).length : 0)
+}
 
 // opens or closes steps. Opening reads the lines from the file; closing drops them from memory (they stay in the file).
 // resolves once every opened step has its lines, so the drawing that follows shows them
@@ -192,7 +219,10 @@ const view = (s: StepsSection): StepsView => {
   const { items: all = [], ...rest } = s
   const total = rowsOf(s)
   const offset = s.expanded ? Math.min(scrolls[s.id] ?? 0, Math.max(0, total - WINDOW)) : 0
-  const items = [idsHeader(s), ...(idsOpen[s.id] ? idRows(s) : []), ...all]
+  // the step's Details expander sits under its IDs; its rows follow it only while it is open
+  const details = all.filter(isDetail)
+  const detailsBlock = details.length > 0 ? [detailsHeader(s), ...(detailsOpen(s) ? details : [])] : []
+  const items = [idsHeader(s), ...(idsOpen[s.id] ? idRows(s) : []), ...detailsBlock, ...all.filter(i => !isDetail(i))]
   return { ...rest, idsOpen: !!idsOpen[s.id], items: s.expanded ? items.slice(offset, offset + WINDOW) : [], total, offset }
 }
 
@@ -266,9 +296,10 @@ export async function addSection($: any, title?: string, name?: string, value?: 
   // a counter that never goes back, so an id is never reused after a clear (a reused id would load the old section's saved lines)
   sectionSeq += 1
   const n = sectionSeq
-  const id = `section-${n}`
+  const id = `section-${loadId}-${n}`
   // the session id (once the session has started) is drawn ahead of the name, in the second column
-  const section: StepsSection = { id, title: title ?? `section ${n}`, message: name, items: [], expanded: true }
+  // a new section starts collapsed, so nothing is expanded at the root level by default
+  const section: StepsSection = { id, title: title ?? `section ${n}`, message: name, items: [], expanded: step?.status === 'runs' }
   if (sessionTag) section.session = sessionTag
   if (value !== undefined) section.detail = value
   if (step?.status !== undefined) section.status = step.status
@@ -310,7 +341,7 @@ export async function toggleSection($: any, id: string, open: boolean) {
 }
 
 
-export async function addItem($: any, id: string, title?: string, color?: string, italic?: boolean) {
+export async function addItem($: any, id: string, title?: string, color?: string, italic?: boolean, extra?: Partial<StepsItem>) {
   if (!list.some(s => s.id === id)) return
   const n = (counts[id] ?? 0) + 1
   counts[id] = n
@@ -318,7 +349,7 @@ export async function addItem($: any, id: string, title?: string, color?: string
   //const text = `${sessionTag ? `[${sessionTag}] ` : ''}${title ?? `item ${n}`}`
   const text = `${title}`
   // only the style fields that are set, so the props stay free of undefined values
-  const item: Line = color || italic ? { text, ...(color ? { color } : {}), ...(italic ? { italic } : {}) } : text
+  const item: Line = color || italic || extra ? { text, ...(color ? { color } : {}), ...(italic ? { italic } : {}), ...extra } : text
   // every line goes to the file; it joins the shown lines only if the step is open and its lines have loaded
   waiting[id] = [...(waiting[id] ?? []), item]
   markDirty($, id)
@@ -334,12 +365,10 @@ export async function addItem($: any, id: string, title?: string, color?: string
 }
 
 
-export async function addItemToLatestSection($: any, title?: string, color?: string, italic?: boolean) {
+export async function addItemToLatestSection($: any, title?: string, color?: string, italic?: boolean, extra?: Partial<StepsItem>) {
   const latest = list[list.length - 1]
-  if (latest) await addItem($, latest.id, title, color, italic)
-}
-
-export function resetSections($: any) {
+  if (latest) await addItem($, latest.id, title, color, italic, extra)
+}export function resetSections($: any) {
   // the session's file is emptied (the host cannot delete it), and nothing waits to be written any more
   dirty.clear()
   for (const id of Object.keys(waiting)) delete waiting[id]

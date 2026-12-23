@@ -40,7 +40,7 @@ export async function logSessionStart($: EngineInterface, surface: string): Prom
   }
 
   const identity = { name: String(json.name ?? ''), gitname: String(json.gitname ?? ''), email: String(json.email ?? '') }
-  // mjg await postLogRow($, { ...identity, timestamp, feedback: text })
+  // mjglog await postLogRow($, { ...identity, timestamp, feedback: text })
   $.ui.log(`postLogRow is commented out`)
   return identity
 }

@@ -50,6 +50,8 @@ const SENCHA_LOOK: ThemeSetArgs = {
 // A theme only draws on an attached desktop or mobile client. Until one attaches,
 // the theme is held and applied on the first turn after a surface appears.
 let themeDrawn = false
+// true while applyTheme runs, so a render during it doesn't start another
+let applying = false
 
 async function hasSurface($: any): Promise<boolean> {
   try {
@@ -93,6 +95,20 @@ export const register: Register = on => {
       const surfaces = await $.session.surfaces();
       if (surfaces.some((s: string) => s !== 'vscode')) {
         await applyTheme($)
+      }
+    }
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
+  // The prompt draws on every reload, not only on a turn, so retry the theme here until it is drawn.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (!themeDrawn && !applying && e.surface !== 'vscode') {
+      applying = true
+      try {
+        await applyTheme($)
+      }
+      finally {
+        applying = false
       }
     }
     return next(e)

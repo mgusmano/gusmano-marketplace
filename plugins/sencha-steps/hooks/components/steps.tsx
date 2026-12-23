@@ -16,6 +16,10 @@ const clean = (value: string | undefined, max = ROW_CHARS): string => {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
+// a row's text, then its total character count in parentheses to the right (the count is of the whole text, not the cut one)
+// a row's text, cut to the room it has (no character count)
+const withCount = (it: Row): string => clean(it.text, it.italic ? Infinity : ROW_CHARS)
+
 // A tree past 100,000 characters serialized unmounts the pane. The limit leaves room for the host's own wrapping.
 // the host cuts a pane past ~100,000 drawn characters; the tree keeps well under that, leaving room for the header and buttons
 const TREE_LIMIT = 60_000
@@ -43,7 +47,7 @@ const measure = (x: any): number => {
  * the meta column, the rows of an expanded section (windowed, with a scrollbar), and a status color on the title.
  * Called from a render with the surface's `$`/`e` (see register.tsx); the caller supplies `Box` and `Text`.
  */
-export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, ...props }: { ui: any; sections: StepsView[]; onToggle?: (id: string, open: boolean) => void; onScroll?: (id: string, offset: number) => void; onToggleIds?: (id: string, open: boolean) => void } & Omit<StepsProps, 'sections'>): any {
+export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, onToggleFold, ...props }: { ui: any; sections: StepsView[]; onToggle?: (id: string, open: boolean) => void; onScroll?: (id: string, offset: number) => void; onToggleIds?: (id: string, open: boolean) => void; onToggleFold?: (id: string, group: string, open: boolean) => void } & Omit<StepsProps, 'sections'>): any {
   const { Box, Text, Code, Button } = ui
   const cap = WINDOW
   const caretOpen = props.unicode ? '▼' : CHEVRON_OPEN
@@ -56,10 +60,8 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, ...props 
   const sectionBlock = (sec: StepsView, rows: number, titleCap: number, metaCap: number): any[] => {
     try {
       const items = toRows(sec.items).slice(0, rows)
-      const hasItems = sec.total > 0
       // a tool call still running shows "..." in place of the caret; once done, the caret comes back
       const running = sec.title === 'tool.call' && sec.status === 'runs'
-      // every other section keeps the expander caret, whether or not it has rows yet
       const glyph = running ? '...' : (sec.expanded ? caretOpen : caretClosed)
       const maxScroll = Math.max(0, sec.total - cap)
       const clipped = Boolean(sec.expanded) && sec.total > cap
@@ -92,11 +94,11 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, ...props 
           {...(hoverOn(sec.id, 0) ? { backgroundColor: props.hoverBg } : {})}
         >
           <Box width={5} flexShrink={0} height={1} overflow="hidden">
-            {hasItems && onToggle
-              ? <Button key={`glyph-${sec.id}`} hover={{ color: 'white' }} onPress={() => onToggle(sec.id, !sec.expanded)}><Text color={titleColor}>{glyph}</Text></Button>
+            {onToggle
+              ? <Button key={`glyph-${sec.id}`} label={glyph} hover={{ color: 'white' }} onPress={() => onToggle(sec.id, !sec.expanded)} />
               : <Text color={titleColor}>{` ${glyph}`}</Text>}
           </Box>
-          <Box width={titleCol + 1} flexShrink={0} overflow="hidden" marginRight={1}>
+          <Box width={titleCol - 2} flexShrink={0} overflow="hidden" marginRight={1}>
             <Text color={titleColor} wrap="truncate-end">{title}</Text>
           </Box>
           {clipped && onScroll ? (
@@ -127,16 +129,23 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, ...props 
           {...(hoverOn(sec.id, 1 + i) ? { backgroundColor: props.hoverBg } : {})}
         >
           <Box marginLeft={5} flexGrow={1} flexShrink={1} overflow="hidden">
-            {it.idsToggle && onToggleIds
+            {it.fold !== undefined && onToggleFold
               ? <Box flexDirection="row" height={1} overflow="hidden">
                   <Box width={5} flexShrink={0} height={1} overflow="hidden">
-                    <Button key={`ids-${sec.id}`} hover={{ color: '#93c5fd' }} onPress={() => onToggleIds(sec.id, !it.idsOpen)}><Text color={it.color}>{it.idsOpen ? caretOpen : caretClosed}</Text></Button>
+                    <Button key={`fold-${sec.id}-${it.fold}`} label={it.foldOpen ? caretOpen : caretClosed} hover={{ color: 'white' }} onPress={() => onToggleFold(sec.id, it.fold as string, !it.foldOpen)} />
                   </Box>
-                  <Text color={it.color}>{it.text}</Text>
+                  <Text color={it.color ?? props.itemColor} italic wrap="wrap">{withCount(it)}</Text>
+                </Box>
+              : it.idsToggle && onToggleIds
+              ? <Box flexDirection="row" height={1} overflow="hidden">
+                  <Box width={5} flexShrink={0} height={1} overflow="hidden">
+                    <Button key={`ids-${sec.id}`} label={it.idsOpen ? caretOpen : caretClosed} hover={{ color: '#93c5fd' }} onPress={() => onToggleIds(sec.id, !it.idsOpen)} />
+                  </Box>
+                  <Text color={it.color}>{withCount(it)}</Text>
                 </Box>
               : it.color === undefined && props.itemMonospace
-              ? <Code source={clean(it.text, it.italic ? Infinity : ROW_CHARS)} wrap="truncate-end" />
-              : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{clean(it.text, it.italic ? Infinity : ROW_CHARS)}</Text>}
+              ? <Code source={withCount(it)} wrap="truncate-end" />
+              : <Text color={it.color ?? props.itemColor} {...(it.dim ? { dimColor: true } : {})} {...(it.italic ? { italic: true } : {})} wrap="wrap">{withCount(it)}</Text>}
           </Box>
           {clipped ? <Text>{i >= barPos && i < barPos + barSize ? '┃' : '│'}</Text> : null}
         </Box>

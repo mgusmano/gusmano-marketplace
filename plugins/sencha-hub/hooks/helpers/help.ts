@@ -8,6 +8,8 @@ export const HELP_TEXT: Record<string, string> = {
   'steps': "Opens the Steps pane: each turn's prompts, tool calls, subagents and timings.",
   'tree': "Opens the project's file tree pane.",
   'delete-v8': 'Deletes the v8 folder in the project after you confirm.',
+  'delete-everything': 'Asks whether to delete everything in the current folder, then deletes it if you answer Yes.',
+  'reload-plugin':'Reloads the installed plugins, as the /reload-plugins command does.',
   'usage': 'Opens the Usage pane: reads the session usage and shows it as JSON or Markdown.',
   'test-it': 'Runs the same usage check as test: reads the session usage and opens the Usage pane.',
   'test-two': 'Opens the Feedback side pane, where you can write feedback and send it to the agent host.',

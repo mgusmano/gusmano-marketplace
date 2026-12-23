@@ -1,6 +1,6 @@
 {
   "name": "sencha-steps",
-  "version": "0.0.129",
+  "version": "0.0.130",
   "description": "Shows each turn's steps (prompts, tool calls, subagents, timings) in a Sencha side pane",
   "displayName": "Sencha Steps",
   "license": "MIT",

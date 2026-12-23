@@ -1,4 +1,6 @@
-export type StepsItem = { text: string; color?: string; dim?: boolean; italic?: boolean; idsToggle?: boolean; idsOpen?: boolean }
+// fold: this row is the header of a fold group (a count row with an open/close control); foldOf: this row belongs to
+// that group and is drawn only while the group is open. foldOpen is set by the view: whether the header's group is open.
+export type StepsItem = { text: string; color?: string; dim?: boolean; italic?: boolean; idsToggle?: boolean; idsOpen?: boolean; fold?: string; foldOf?: string; foldOpen?: boolean; progress?: boolean }
 export type StepsStatus = 'runs' | 'done' | 'fail'
 export type StepsSection = {
   id: string
@@ -40,4 +42,4 @@ export type StepsProps = {
   // which section the pointer is over, if any, for the hover background; the host owns hover state
   hover?: { sec: string; row: number } | null
 }
-export type Row = { text: string; color?: string; dim?: boolean; italic?: boolean; idsToggle?: boolean; idsOpen?: boolean }
+export type Row = { text: string; color?: string; dim?: boolean; italic?: boolean; idsToggle?: boolean; idsOpen?: boolean; fold?: string; foldOf?: string; foldOpen?: boolean; progress?: boolean }

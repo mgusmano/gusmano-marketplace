@@ -49,7 +49,15 @@ export function progressFinished(items: { name?: string }[]): boolean {
 
 export async function appendLines($: EngineInterface, items: { name?: string }[], next: number): Promise<number> {
   cursor = next
-  const fresh = items.flatMap(item => item.name === undefined || item.name.trim() === '.' ? [] : [{ name: item.name }])
+  // the tool's progress lines carry terminal escape codes (colors, cursor moves) and carriage returns; those are stripped, so no codes trail a line
+  const plain = (s: string) => s
+    .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b./g, '')
+    .replace(/\r/g, '')
+    .replace(/\[[0-9;]*m/g, '')
+    .trimEnd()
+  const fresh = items.flatMap(item => item.name === undefined || plain(item.name).trim() === '.' ? [] : [{ name: plain(item.name) }])
   if (fresh.length > 0) {
     for (const item of fresh) {
       await addItemToLatestSection($, item.name)

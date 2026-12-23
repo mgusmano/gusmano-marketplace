@@ -60,10 +60,11 @@ Use this skill to create an ExtJS application
     * create a SUMMARY.md in the root folder of the application
     * complete the skill and exit; 
 
-* if yes, and Claude Code artifacts exist, do the following:
+* if yes, and Claude Code design artifacts exist (in Claude Code Desktop, search for them with the Artifact tools via ToolSearch, e.g. query "Artifact", and list every design artifact the Artifact tools return; do not look for them on the file system), do the following:
     * Call the `AskUserQuestion` tool (not a plain-text prompt) with a list of claude code design artifacts as selectable options with each selectable option having a clickable hyperlink to the design artifact- set response file name to `<artifactName>` Show all available design artifacts as the list will be scrollable.
         - REQUIRED: every available Claude Code design artifact MUST be sent as a selectable option. Never send a subset, a sample, or an "other/more" placeholder.
         - The tool accepts at most 4 options per question and 4 questions per call. If there are more artifacts than fit in one question, split them across several questions (for example "Design artifacts (1 of 3)"), each option keeping its hyperlink. If there are more than 16, make successive `AskUserQuestion` calls until every artifact has been sent.
+        - allow for only 1 artifact selection.
     * if no, do the following: 
         * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
         * Run Model Context Protocol tool `extjs-tools_sencha-app-watch`

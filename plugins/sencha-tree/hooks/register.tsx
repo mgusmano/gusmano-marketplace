@@ -52,7 +52,9 @@ const baselines = atom({ plugin: 'sencha-tree', key: 'baselines' } as const, [] 
 // Baselines larger than this are not kept, so the diff falls back to git.
 const MAX_BASELINE_CHARS = 1_000_000
 // Most characters of a file the pane draws; the Code element draws up to 100,000.
-const MAX_SHOWN_CHARS = 50_000
+const MAX_SHOWN_CHARS = 30_000
+// Characters the tree's rows may draw; the pane stops near 100,000 in all, so the rest of the pane gets the remainder.
+const TREE_CHARS = 30_000
 
 // Ripple colour and row tint per phase, and the words beside the name.
 const LOOK: Record<Phase, { ring: string; tint: string; text: 'suggestion' | 'warning' | 'success'; label: string }> = {
@@ -126,7 +128,8 @@ async function walk(
     const path = dir === '' ? entry.name : `${dir}/${entry.name}`
     const isDir = entry.kind === 'dir'
     out.push({ path, name: entry.name, depth, isDir })
-    if (isDir && !closedDirs.has(path) && out.length < 2000) {
+    // a folder in STAY_CLOSED (ext) is never read into the tree, even when it is open in the stored state
+    if (isDir && !closedDirs.has(path) && !STAY_CLOSED.includes(path) && out.length < 2000) {
       await walk($, root, closedDirs, path, depth + 1, out)
     }
   }
@@ -177,7 +180,8 @@ async function scan($: EngineInterface, root: string) {
       if (stamps.size >= SCAN_LIMIT) break
       const path = dir === '' ? entry.name : `${dir}/${entry.name}`
       stamps.set(path, `${entry.kind}|${entry.size}|${entry.mtimeMs}`)
-      if (entry.kind === 'dir') queue.push(path)
+      // STAY_CLOSED folders (ext) are not listed, so a shell scan does not read a whole framework folder
+      if (entry.kind === 'dir' && !STAY_CLOSED.includes(path)) queue.push(path)
     }
   }
 
@@ -484,7 +488,17 @@ export const register: Register = on => {
     const done = await read($, changed)
     const doneSet = new Set(done)
     const last = done[done.length - 1]
-    const tree = await rows($, root, closedDirs)
+    const all = await rows($, root, closedDirs)
+    // the rows drawn stop at the character budget; the rest are counted, not drawn
+    let used = 0
+    let count = 0
+    for (const row of all) {
+      used += row.name.length + row.depth * 2 + 12
+      if (used > TREE_CHARS) break
+      count++
+    }
+    const tree = all.slice(0, count)
+    const hiddenRows = all.length - count
 
     // The file picked in the tree: an edited one shows its diff, any other its contents.
     const [diffPath] = await read($, selected)
@@ -568,7 +582,9 @@ export const register: Register = on => {
                 <Box width={row.depth * 2} />
                 <Box width={3}>
                   {row.isDir
-                    ? <Button key={`fold:${row.path}`} plain label={isOpen ? '▼' : '▶'} onPress={() => toggle(row.path)} />
+                    ? STAY_CLOSED.includes(row.path)
+                      ? <Text dimColor>▶</Text>
+                      : <Button key={`fold:${row.path}`} plain label={isOpen ? '▼' : '▶'} onPress={() => toggle(row.path)} />
                     : phase
                       ? ripple(`status:${row.path}`, phase)
                       : isSaved
@@ -579,7 +595,7 @@ export const register: Register = on => {
                   key={`name:${row.path}`}
                   plain
                   label={row.isDir ? `${row.name}/` : row.name}
-                  onPress={() => row.isDir ? toggle(row.path) : update($, selected, () => [row.path])}
+                  onPress={() => row.isDir ? (STAY_CLOSED.includes(row.path) ? undefined : toggle(row.path)) : update($, selected, () => [row.path])}
                 />
                 {row.isDir && phase && <Box marginLeft={1}>{ripple(`dir:${row.path}`, phase)}</Box>}
                 {!row.isDir && phase && <Text color={LOOK[phase].text} italic>{'  '}{LOOK[phase].label}</Text>}
@@ -588,6 +604,7 @@ export const register: Register = on => {
             )
           })}
         </Box>
+        {hiddenRows > 0 && <Text dimColor>{`${hiddenRows} more rows not shown; close a folder to see the rest.`}</Text>}
 
         {diffPath !== undefined && (picked !== undefined || view !== undefined) && (
           <Text dimColor wrap="truncate-end">{'─'.repeat(200)}</Text>

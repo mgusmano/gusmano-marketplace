@@ -14,20 +14,29 @@ import { commandSteps } from './commands/commandSteps'
 import { Header } from './components/header'
 import { Steps } from './components/steps'
 import {
-  sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, toggleIds, addItem, addSection,
-  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn,
+  sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, toggleIds, toggleFold, addItem, addSection,
+  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn, DETAILS_ROW,
 } from './helpers/sections'
 
 // Adds one key: value field under a section. An array gets one row per element, each element kept on a single line as compact JSON. An object stays on one line too.
+// Its rows are Details rows: purple and italic, under the section's Details expander.
 async function addField($: any, key: string, value: unknown) {
   if (Array.isArray(value)) {
-    await addItemToLatestSection($, `${key}:`, '#c4b5fd', true)
+    await addItemToLatestSection($, `${key}:`, '#c4b5fd', true, DETAILS_ROW)
     for (const el of value) {
-      await addItemToLatestSection($, JSON.stringify(el), '#c4b5fd', true)
+      await addItemToLatestSection($, JSON.stringify(el), '#c4b5fd', true, DETAILS_ROW)
     }
     return
   }
-  await addItemToLatestSection($, `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`, '#c4b5fd', true)
+  await addItemToLatestSection($, `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`, '#c4b5fd', true, DETAILS_ROW)
+}
+
+// AskUserQuestion's questions: a count row and one row per question, all Details rows
+async function addQuestions($: any, questions: unknown[]) {
+  await addItemToLatestSection($, `questions: ${questions.length}`, '#c4b5fd', true, DETAILS_ROW)
+  for (const q of questions) {
+    await addItemToLatestSection($, JSON.stringify(q), '#c4b5fd', true, DETAILS_ROW)
+  }
 }
 
 export const register: Register = on => {
@@ -45,7 +54,7 @@ export const register: Register = on => {
     setSessionTag(sessionId)
     await $.command.register({ name: 'sencha-steps', description: 'open the Sencha Steps side pane' })
     await addSection($, 'session.start', `cwd: ${e.cwd}`)
-    await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true)
+    await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true, DETAILS_ROW)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -74,7 +83,7 @@ export const register: Register = on => {
     // e.agentId is set when the prompt runs in a subagent's loop; the section shows it in parentheses
     await addSection($, 'prompt.submit', e.text, undefined, { agent: (e as { agentId?: string }).agentId })
     // the full prompt text under the title, in italic purple, so it can be read when the title row is truncated
-    await addItemToLatestSection($, `text: ${e.text}`, '#c084fc', true)
+    await addItemToLatestSection($, `text: ${e.text}`, '#c084fc', true, DETAILS_ROW)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -148,7 +157,7 @@ export const register: Register = on => {
     await addSection($, 'turn.complete', message, undefined, { agent: e.agentId })
     // spaces after the commas and colons give the row word breaks, so it wraps inside the pane instead of running off the right edge
     const usage = `${'usage'}: ${JSON.stringify(result?.usage)?.replace(/,/g, ', ').replace(/:/g, ': ')}`
-    await addItemToLatestSection($, usage, '#c4b5fd')
+    await addItemToLatestSection($, usage, '#c4b5fd', true, DETAILS_ROW)
     return result;
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -189,6 +198,10 @@ export const register: Register = on => {
     const sectionId = await addSection($, 'tool.call', e.tool, detail, { status: 'runs', agent: e.agentId, subagent, toolId })
     for (const [key, value] of Object.entries(e)) {
       if (key === 'tool' || key === 'tool_use_id' || value === undefined) continue
+      if ((e.tool as string) === 'AskUserQuestion' && key === 'questions' && Array.isArray(value)) {
+        await addQuestions($, value)
+        continue
+      }
       await addField($, key, value)
     }
     let theResult;
@@ -240,7 +253,10 @@ export const register: Register = on => {
       let pollsAfterResult = 0
       while (!polledDone) {
         // a failed read leaves the cursor where it was, so the next poll asks for the same lines again
-        const read = await readProgress(progressCursor())
+        let read = await readProgress(progressCursor())
+        // the server's list has fewer lines than the cursor, so it started again: the cursor is past its end and every
+        // new line would be skipped. Read the list from the start instead.
+        if (read !== undefined && read.next < progressCursor()) read = await readProgress(0)
         if (read !== undefined) {
           await appendLines($, read.data, read.next)
           if (progressFinished(read.data)) polledDone = true
@@ -347,6 +363,7 @@ export const register: Register = on => {
               }}
               onScroll={(id, offset) => { scrollSection(id, offset); $.ui.invalidate('ui.render') }}
               onToggleIds={(id, open) => { toggleIds($, id, open) }}
+              onToggleFold={(id, group, open) => { toggleFold($, id, group, open) }}
             />
 
             {bottom(Button)}

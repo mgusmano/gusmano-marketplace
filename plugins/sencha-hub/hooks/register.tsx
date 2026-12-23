@@ -11,19 +11,14 @@ import { renderLogPane, LOG_PANE } from './helpers/logPane'
 import { footerText, refresh } from './helpers/footer'
 import { registeredCommands } from './helpers/commands'
 import { loadSkillOptions } from './helpers/skills'
-import { deleteV8 } from './helpers/actions'
+import { deleteV8, deleteEverything } from './helpers/actions'
 import { logSessionStart } from './helpers/sessionLog'
-import { feedbackForm } from './helpers/feedback'
 import { renderFeedbackPane, FEEDBACK_PANE } from './helpers/feedbackPane'
 import type { SessionIdentity } from './helpers/sessionLog'
 
-let nextCardId = 0
-const awayCards = new Set<string>()
-// the current user, from the session-start log (set once it succeeds)
 let userEmail = ''
 let userName = ''
 let userGitName = ''
-// the surface the plugin last rendered on (desktop, terminal, vscode, mobile), set on each AbovePrompt render
 let surface = ''
 
 // refreshes all four footer numbers: tokens, window, and percent from the breakdown, and USD from usage
@@ -41,47 +36,18 @@ let openHelpId = ''
 // the hover tooltips on the prompt's buttons, toggled by the ? button beside About
 let tooltipsOn = false
 
+// the folder the current turn started in, read at turn.start; the Delete button works in it
+let turnFolder = ''
+
 // the session-start log is sent once it succeeds (see turn.complete)
 let sessionLogged = false
 // true while logSessionStart is running, so a second turn doesn't start another one
 let sessionLogging = false
 
-const PLUGIN = 'sencha-hub'
-const CARD = 'sencha-card'
 const WELCOME = 'sencha-welcome'
-// type CardElements = Pick<
-//   ReturnType<EngineInterface['ui']['resolve']>,
-//   'Box' | 'Text' | 'Button'
-// >;
-
-function putCardAway($: EngineInterface, id: string): void {
-  awayCards.add(id)
-  $.ui.invalidate('ui.render')
-}
-
 // the session-start identity once it has succeeded, or null before then
 function sessionIdentity(): SessionIdentity | null {
   return sessionLogged ? { name: userName, gitname: userGitName, email: userEmail } : null
-}
-
-async function card($: EngineInterface, e: any, id: string) {
-  let { Box, Text, Button } = $.ui.resolve(e);
-  const { header } = await buildHeader($, e)
-  return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
-      <Box flexDirection="row">
-        {header}
-        <Box flexGrow={1} />
-        <Button
-          key="close-card"
-          label="Close"
-          role="dismiss"
-          onPress={() => putCardAway($, id)}
-        />
-      </Box>
-      {feedbackForm($, e, sessionIdentity())}
-    </Box>
-  )
 }
 
 async function welcome($: EngineInterface, e: any, id: string) {
@@ -92,7 +58,6 @@ async function welcome($: EngineInterface, e: any, id: string) {
       <Box flexDirection="row">
         {header} <Box marginLeft={1}> Welcome {userEmail}</Box>
       </Box>
-
     </Box>
   )
 }
@@ -115,11 +80,9 @@ export const register: Register = on => {
   //   const said = e.message.content.some(
   //     block => block.type === 'text' && typeof block.text === 'string' && WORD.test(block.text),
   //   )
-
   //   if (said && (await goesOffByItself($))) {
   //     await fireworks($)
   //   }
-
   //   return next(e)
   // })
 
@@ -128,10 +91,7 @@ export const register: Register = on => {
     if (id.startsWith(`${WELCOME}-`)) {
       return welcome($, e, id)
     }
-    if (e.props.plugin !== PLUGIN || !id.startsWith(`${CARD}-`) || awayCards.has(id)) {
-      return next(e)
-    }
-    return card($, e, id)
+    return next(e)
   })
 
   on('session.start', async ($, e, next) => {
@@ -142,13 +102,29 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
-  
   on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
+  // the folder the turn started in: a folder the turn creates is not the one it began in
+  on('turn.start', async ($, e, next) => {
+    turnFolder = String(((await $.process.run(['pwd'])) as { stdout: string }).stdout).trim()
+    return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
   on('turn.complete', async ($, e, next) => {
     await refresh($)
-    // the session-start log runs after the first turn, when fork has a conversation to use; it retries until one succeeds
+    // the session's identity is kept in the store, so a plugin reload (which resets module variables) does not ask the model again
+    const storeKey = `sencha-hub.session-logged.${await $.session.id()}`
+    if (!sessionLogged) {
+      const stored = await $.store.get(storeKey)
+      if (typeof stored === 'string') {
+        const who = JSON.parse(stored) as SessionIdentity
+        userEmail = who.email
+        userName = who.name
+        userGitName = who.gitname
+        sessionLogged = true
+      }
+    }
     if (!sessionLogged && !sessionLogging) {
       sessionLogging = true
       try {
@@ -158,10 +134,11 @@ export const register: Register = on => {
           userName = who.name
           userGitName = who.gitname
           sessionLogged = true
+          await $.store.set(storeKey, JSON.stringify(who))
           // re-render so the Send buttons become enabled
           $.ui.invalidate('ui.render')
           if (surface === 'desktop') {
-            await $.ui.place({ id: `${WELCOME}-${++nextCardId}` })
+            await $.ui.place({ id: `${WELCOME}-1` })
           }
           else if (surface === 'vscode') {
             $.ui.log(`Welcome ${who.email}`)
@@ -183,11 +160,8 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => renderHelpPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
-
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => renderUsagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
-
   on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => renderLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) });
-
   on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => renderFeedbackPane($, e, sessionIdentity())).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -218,7 +192,8 @@ export const register: Register = on => {
       </Box>
     )
     // the ? toggles are for VS Code, where a hover can't show a card; the desktop shows the hover card instead
-    const helpButton = (id: string) => (e.surface === 'vscode'
+    // on VS Code, the ? shows only while the tooltips are on
+    const helpButton = (id: string) => (e.surface === 'vscode' && tooltipsOn
       ? <Button key={`help-${id}`} dimColor label="?" onPress={() => toggleHelp(id).catch(err => doError($, err))} />
       : null)
     // a control with its ? right beside it, with no gap, so the pair reads as one unit
@@ -291,7 +266,7 @@ export const register: Register = on => {
             {helpButton('run-skill')}
           </Box>
         </Box>
-        <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
+        <Box flexDirection="row" gap={0.5} alignItems={e.surface === 'vscode' ? 'center' : undefined} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           {hasSteps &&withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err)) }} />)}
           {hasTree && withHelp('tree', <Button key="sencha-tree" label="Tree" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('usage', <Button key="usage" label="Usage" onPress={() => {
@@ -322,6 +297,9 @@ export const register: Register = on => {
           }} />)}
           {withHelp('ask', <Button key="ask" label="Ask" onPress={() => { closeHelp(); $.command.run({ command: 'ask', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('delete-v8', <Button key="delete-v8" label="delete v8 folder" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
+          {withHelp('delete-everything', <Button key="delete-everything" label="Delete" onPress={async () => { closeHelp(); await deleteEverything($, turnFolder).catch(err => doError($, err)) }} />)}
+          {withHelp('reload-plugin',<Button key="reload-plugin" label="/reload-plugins"onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}
+          {withHelp('clear', <Button key="clear" label="/clear" onPress={() => { closeHelp(); $.prompt.fill({ text: '/clear', mode: 'replace' }).catch(err => doError($, err)) }} />)}
         </Box>
         {/* VS Code: one line is always reserved for the help text, so the panel does not grow when a ? is clicked */}
         {e.surface === 'vscode'

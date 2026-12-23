@@ -41,7 +41,7 @@ export async function renderUsagePane($: EngineInterface, e: any) {
       <Box flexDirection="row">
         {header}
       </Box>
-      <Box flexDirection="row" gap={0.5}>
+      <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="refresh-usage" label="refresh" onPress={() => { loadUsage($).catch(err => doError($, err)) }} />
         <Box flexGrow={1} />
         <Button key="close-usage" label="close" role="dismiss" onPress={() => { $.ui.close({ id: USAGE_PANE }).catch(err => doError($, err)) }} />
