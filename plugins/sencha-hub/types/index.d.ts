@@ -32,6 +32,8 @@ declare module 'claude-code' {
       window: number | null
       cost: number | null
       skill: string | null
+      tooltips: boolean
+      login: string
     }
   }
   // The extjs-tools server is this mod's own, so it is never connected when the

@@ -142,29 +142,32 @@ export function toggleIds($: any, id: string, open: boolean) {
   idsOpen[id] = open
   $.ui.invalidate('ui.render')
 }
-// Details: every purple italic row of a step is one group, drawn under the step's IDs as a single expander named
-// Details, closed at first. Only one such expander per step, so an expanded step has at most two (IDs and Details).
-export const DETAILS = 'details'
-export const DETAILS_ROW: Partial<StepsItem> = { foldOf: DETAILS }
-const DETAILS_COLOR = '#c4b5fd'
-// the purple of a details row. A row counts as a detail by its colour too, so rows written before the tag existed (kept in the session file) still go under Details.
-const DETAIL_COLORS = new Set(['#c4b5fd', '#c084fc'])
-const isDetail = (i: Line): boolean => typeof i !== 'string' && (i.foldOf === DETAILS || DETAIL_COLORS.has(i.color ?? ''))
 const foldOpen: Record<string, boolean> = {}
 const foldKey = (id: string, group: string) => `${id}|${group}`
-const detailsOpen = (s: StepsSection): boolean => !!foldOpen[foldKey(s.id, DETAILS)]
 export function toggleFold($: any, id: string, group: string, open: boolean) {
   foldOpen[foldKey(id, group)] = open
   $.ui.invalidate('ui.render')
 }
-// the Details rows of a step, known while its lines are in memory (it is open)
-const detailCountOf = (s: StepsSection): number => (s.expanded ? (s.items ?? []).filter(isDetail).length : 0)
-const detailsHeader = (s: StepsSection): StepsItem => ({ text: 'Details', color: DETAILS_COLOR, italic: true, fold: DETAILS, foldOpen: detailsOpen(s) })
+// Raw: everything a step received, as JSON lines, under its own expander under the step's IDs
+export const RAW = 'raw'
+export const RAW_ROW: Partial<StepsItem> = { foldOf: RAW }
+const RAW_COLOR = '#9ca3af'
+const isRaw = (i: Line): boolean => typeof i !== 'string' && i.foldOf === RAW
+const rawOpen = (s: StepsSection): boolean => !!foldOpen[foldKey(s.id, RAW)]
+// Progress: the lines a progress=true tool call reports. Drawn as plain rows in the pane; the exported page gives them a Progress: control.
+export const PROGRESS_ROW: Partial<StepsItem> = { progress: true }
+const isProgress = (i: Line): boolean => typeof i !== 'string' && i.progress === true
+// the rows of a step that pass `pick`, known while its lines are in memory (it is open)
+const countIn = (s: StepsSection, pick: (i: Line) => boolean): number => (s.expanded ? (s.items ?? []).filter(pick).length : 0)
+// an expander's header row: its label, its colour, and whether it is open
+const groupHeader = (s: StepsSection, label: string, color: string, group: string): StepsItem => ({ text: label, color, italic: false, fold: group, foldOpen: !!foldOpen[foldKey(s.id, group)] })
 const rowsOf = (s: StepsSection): number => {
-  const details = detailCountOf(s)
-  // a closed Details expander draws only its header row, not its rows
-  const drawn = countOf(s) - (detailsOpen(s) ? 0 : details)
-  return drawn + (details > 0 ? 1 : 0) + 1 + (idsOpen[s.id] ? idsLines(s).length : 0)
+  const raw = countIn(s, isRaw)
+  // a closed expander draws only its header row, not its rows
+  const drawn = countOf(s) - (rawOpen(s) ? 0 : raw)
+  // each open expander with rows ends with one blank spacer row
+  const spacers = (idsOpen[s.id] ? 1 : 0) + (raw > 0 && rawOpen(s) ? 1 : 0)
+  return drawn + (raw > 0 ? 1 : 0) + 1 + (idsOpen[s.id] ? idsLines(s).length : 0) + spacers
 }
 
 // opens or closes steps. Opening reads the lines from the file; closing drops them from memory (they stay in the file).
@@ -215,14 +218,18 @@ const cleanData = (value: any, path: string, dropped: string[]): any => {
 }
 
 // only an expanded section is drawn, so only its window of items is sent
+// a blank row closing an open expander's rows, so the next subsection starts a line lower
+const SPACER: StepsItem = { text: '' }
 const view = (s: StepsSection): StepsView => {
   const { items: all = [], ...rest } = s
   const total = rowsOf(s)
   const offset = s.expanded ? Math.min(scrolls[s.id] ?? 0, Math.max(0, total - WINDOW)) : 0
-  // the step's Details expander sits under its IDs; its rows follow it only while it is open
-  const details = all.filter(isDetail)
-  const detailsBlock = details.length > 0 ? [detailsHeader(s), ...(detailsOpen(s) ? details : [])] : []
-  const items = [idsHeader(s), ...(idsOpen[s.id] ? idRows(s) : []), ...detailsBlock, ...all.filter(i => !isDetail(i))]
+  // the step's Raw expander sits under its IDs; its rows follow its header only while it is open
+  const raw = all.filter(isRaw)
+  const rawBlock = raw.length > 0 ? [groupHeader(s, 'Raw', RAW_COLOR, RAW), ...(rawOpen(s) ? [...raw, SPACER] : [])] : []
+  // progress rows: plain rows after Raw, with no expander of their own
+  const progress = all.filter(isProgress)
+  const items = [idsHeader(s), ...(idsOpen[s.id] ? [...idRows(s), SPACER] : []), ...rawBlock, ...progress, ...all.filter(i => !isRaw(i) && !isProgress(i))]
   return { ...rest, idsOpen: !!idsOpen[s.id], items: s.expanded ? items.slice(offset, offset + WINDOW) : [], total, offset }
 }
 
@@ -251,8 +258,17 @@ export function expanderProps(dropped: string[] = []): StepsProps {
   }
 }
 
+// Expand All / Collapse All also open or close each section's sub-expanders: its IDs and its Raw fold
+function setSubExpanders(open: boolean) {
+  for (const s of list) {
+    idsOpen[s.id] = open
+    foldOpen[foldKey(s.id, RAW)] = open
+  }
+}
+
 export async function expandAll($: any) {
   try {
+    setSubExpanders(true)
     await setExpandedState($, list.map(s => ({ id: s.id, open: true })))
     $.ui.invalidate('ui.render')
   }
@@ -263,6 +279,7 @@ export async function expandAll($: any) {
 
 
 export async function collapseAll($: any) {
+  setSubExpanders(false)
   await setExpandedState($, list.map(s => ({ id: s.id, open: false })))
   $.ui.invalidate('ui.render')
 }
@@ -314,7 +331,7 @@ export async function addSection($: any, title?: string, name?: string, value?: 
   const parent = step?.agent ? spawnedBy[step.agent] : undefined
   if (parent) section.parentTool = parent
   list = [
-    ...list.map(s => ({ ...s, expanded: false })),
+    ...list.map(s => ({ ...s, expanded: accordion ? false : s.expanded })),
     section,
   ]
   counts[id] = 0
@@ -331,11 +348,20 @@ export function setSectionStatus($: any, id: string, status: StepsSection['statu
   $.ui.invalidate('ui.render')
 }
 
+// Accordion: on, opening a section collapses the others, so at most one is open at a time (the first behaviour).
+// Off, opening a section leaves the others as they are. Collapsing only ever affects the target.
+let accordion = true
+export function accordionOn(): boolean {
+  return accordion
+}
+export function toggleAccordion($: any) {
+  accordion = !accordion
+  $.ui.invalidate('ui.render')
+}
+
 export async function toggleSection($: any, id: string, open: boolean) {
-  // Accordion: opening a section collapses whichever section was open before, so at most one section is expanded
-  // at a time. Collapsing only affects the target.
   const changes = list
-    .filter(s => s.id === id || (open && s.expanded))
+    .filter(s => s.id === id || (accordion && open && s.expanded))
     .map(s => ({ id: s.id, open: s.id === id ? open : false }))
   await setExpandedState($, changes)
 }
@@ -346,8 +372,8 @@ export async function addItem($: any, id: string, title?: string, color?: string
   const n = (counts[id] ?? 0) + 1
   counts[id] = n
   // every printed line carries the session id, once the session has started
-  //const text = `${sessionTag ? `[${sessionTag}] ` : ''}${title ?? `item ${n}`}`
-  const text = `${title}`
+  // no title (the hand-added button): the item's number in its section, so the section reads item 1, item 2, ...
+  const text = title ?? `item ${n}`
   // only the style fields that are set, so the props stay free of undefined values
   const item: Line = color || italic || extra ? { text, ...(color ? { color } : {}), ...(italic ? { italic } : {}), ...extra } : text
   // every line goes to the file; it joins the shown lines only if the step is open and its lines have loaded
@@ -464,24 +490,37 @@ const prettyParam = (text: string) => {
   return body === undefined ? text : `${text.slice(0, at + 2)}${body}`
 }
 
+// the HTML name of a section (the green column), without its agent id, which is drawn in front of it in its own
+// colour. An Agent call that starts a subagent reads "agent", then its description; every other section keeps its message.
+const htmlName = (s: StepsSection): string => {
+  if (s.title !== 'tool.call') return s.message ?? ''
+  if (s.subagent) return 'agent'
+  return s.message ?? ''
+}
+
 export function expanderData() {
   return list.map(s => ({
     title: s.title,
     status: s.status ?? null,
-    message: s.message ?? '',
+    agent: s.agent ?? '',
+    description: s.title === 'tool.call' && s.subagent ? s.subagent : '',
+    turn: s.title === 'turn.start' || s.title === 'turn.complete' ? (s.turnId ?? '') : '',
+    message: htmlName(s),
     detail: s.detail ?? '',
     subject: s.subject ?? '',
     ids: idsLines(s),
     items: allItems(s).map(i => (typeof i === 'string'
       ? { kind: 'output', text: prettyParam(i) }
-      : i.italic === true
-        ? { kind: 'parameter', text: prettyParam(i.text) }
-        : { kind: 'output', text: prettyParam(i.text) })),
+      : i.progress === true
+        ? { kind: 'progress', text: prettyParam(i.text) }
+        : i.italic === true
+          ? { kind: 'parameter', text: prettyParam(i.text) }
+          : { kind: 'output', text: prettyParam(i.text) })),
   }))
 }
 
 // one self-contained page: the data as JSON, read by a small script into the same table as the Markdown
-export function expanderHtml(): string {
+export function expanderHtml(sessionId: string): string {
   // '<' as an escape, so the data can never close its script element
   const json = JSON.stringify({ sections: expanderData() }).replace(/</g, '\\u003c')
   const ran = new Date().toLocaleString()
@@ -499,19 +538,25 @@ export function expanderHtml(): string {
   tr:has(+ tr.section):not(.toggle-line) td { padding-bottom: 0.6rem; }
   tr.toggle-line + tr.section td { padding-top: 0; }
   tr.toggle-line:has(+ tr.output[hidden]) td { padding-bottom: 0.6rem; }
+  tr.toggle-line:has(+ tr.progress[hidden]) td { padding-bottom: 0.6rem; }
   td.title { font-weight: bold; white-space: nowrap; width: 1%; font-size: 0.8em; }
   td.meta { font-style: italic; font-size: 0.7em; }
+  span.agent { color: #22d3ee; }
+  span.desc { color: #ffffff; }
+  td.title.turn-title { color: #facc15; }
   span.name.done { color: green; }
   span.name.fail { color: red; }
   td.output { white-space: pre-wrap; font-size: 0.6em; color: #b8860b; }
   tr.output td { padding-top: 0; padding-bottom: 0; line-height: 1.2; }
   tr.parameter td { padding-top: 0; padding-bottom: 0; line-height: 1.2; }
+  tr.progress td { padding-top: 0; padding-bottom: 0; line-height: 1.2; }
   tr.ids td { padding-top: 0; padding-bottom: 0; line-height: 1.2; }
   td.ids { font-size: 0.7em; color: ${ID_COLOR}; }
   td.parameter { font-size: 0.7em; color: purple; overflow-wrap: anywhere; }
   td.parameter code { white-space: pre-wrap; overflow-wrap: anywhere; }
   header.page { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
   header.page h1 { margin: 0; font-size: 1.5em; }
+  div.session-id { font-size: 0.7em; color: #666; margin: -0.75rem 0 1rem; overflow-wrap: anywhere; }
   div.titles { display: flex; align-items: center; gap: 0.75rem; }
   span.actions { display: flex; gap: 0.4rem; }
   button.toggle { font-family: inherit; font-size: 0.6em; margin-left: 0; padding: 0 0.4em; border: 1px solid #ccc; border-radius: 3px; background: #f2f2f2; color: inherit; cursor: pointer; }
@@ -521,7 +566,7 @@ export function expanderHtml(): string {
 <body>
 <header class="page">
   <div class="titles">
-    <h1>Sencha</h1>
+    <h1>Sencha Steps</h1>
     <span class="actions">
       <button type="button" class="toggle all" id="expand-all">Expand All</button>
       <button type="button" class="toggle all" id="collapse-all">Collapse All</button>
@@ -529,8 +574,9 @@ export function expanderHtml(): string {
   </div>
   <span class="run-date">${ran}</span>
 </header>
+<div class="session-id">session ID: ${sessionId.replace(/[<>&"']/g, '')}</div>
 <table>
-  <thead><tr><th>Section</th><th>Details</th></tr></thead>
+  <thead><tr><th>Step</th><th>Details</th></tr></thead>
   <tbody id="rows"></tbody>
 </table>
 <script type="application/json" id="expander-data">${json}</script>
@@ -549,21 +595,33 @@ export function expanderHtml(): string {
     var head = el('tr', 'section')
     // the tool's name is coloured by its status: green when done, red when it failed
     var meta = el('td', 'meta')
+    // the agent id, in parentheses in the steps pane's agent colour, comes first
+    if (s.agent) meta.append(el('span', 'agent', 'agent: ' + s.agent), ' ')
     if (s.message) meta.append(el('span', 'name ' + (s.status || ''), s.message))
+    // an Agent call's description: a dot, then the text in white, as a tool call's detail reads
+    if (s.description) meta.append(' · ', el('span', 'desc', s.description))
+    // a turn's id, after its message, in the same colour as the agent id
+    if (s.turn) meta.append(' · ', el('span', 'agent', 'turn: ' + s.turn))
     var rest = [s.detail, s.subject].filter(Boolean).join(' \u00b7 ')
     if (rest) meta.append((s.message ? ' \u00b7 ' : '') + rest)
-    head.append(el('td', 'title', s.title), meta)
+    head.append(el('td', s.title.indexOf('turn.') === 0 ? 'title turn-title' : 'title', s.title), meta)
     body.append(head)
     // the id rows: session, tool and agent, each on its own line in blue under the header
-    s.ids.forEach(function (line) {
+    // the IDs: one control that shows or hides every blue id row, starting collapsed
+    var idRows = s.ids.map(function (line) {
       var idRow = el('tr', 'ids')
+      idRow.hidden = true
       idRow.append(el('td', ''), el('td', 'ids', line))
-      body.append(idRow)
+      return idRow
     })
+    if (idRows.length) body.append(toggleLine('IDs', idRows, true))
+    idRows.forEach(function (r) { body.append(r) })
     // one control per section: it shows or hides every output row under the header
     // one control per kind of row in the section: it shows or hides every row of that kind under the header
     var params = []
     var outputs = []
+    var progresses = []
+    var rawLine = null
     // a row of its own holding the control for the rows given, above the first of them
     function toggleLine(label, rows, startCollapsed) {
       var button = el('button', 'toggle')
@@ -594,9 +652,19 @@ export function expanderHtml(): string {
         detail = el('td', 'parameter')
         detail.append(el('code', '', item.text))
         params.push(row)
+      } else if (item.kind === 'progress') {
+        // the progress rows start collapsed under their own Progress control
+        if (!progresses.length) {
+          // the gap above Progress matches the gap between IDs and Raw: the Raw control's extra bottom space is taken off
+          if (rawLine) rawLine.lastChild.style.paddingBottom = '0.25rem'
+          body.append(toggleLine('Progress', progresses, true))
+        }
+        row.hidden = true
+        detail = el('td', 'output', item.text)
+        progresses.push(row)
       } else {
         // the output starts collapsed: its rows start hidden and the button says Expand
-        if (!outputs.length) body.append(toggleLine('Output', outputs, true))
+        if (!outputs.length) { rawLine = toggleLine('Raw', outputs, true); body.append(rawLine) }
         row.hidden = true
         detail = el('td', 'output', item.text)
         outputs.push(row)
@@ -605,7 +673,7 @@ export function expanderHtml(): string {
       body.append(row)
     })
   })
-  // the header's buttons: every parameters and output control on the page, all at once
+  // the header's buttons: every parameters, raw and IDs control on the page, all at once
   function setAll(collapsed) {
     groups.forEach(function (g) { g.set(collapsed) })
   }
@@ -617,9 +685,10 @@ export function expanderHtml(): string {
 `
 }
 
-// one name, three files: the plain text, the Markdown and the HTML, all with the session id and the same time stamp
+// one name, three files: the plain text, the Markdown and the HTML, all named expander_<time stamp>_<session id>
 export async function writeExpanderFile($: any, given?: string) {
-  const base = given ?? `expander-${await $.session.id()}-${stamp(new Date())}`
+  const sessionId = await $.session.id()
+  const base = given ?? `expander_${stamp(new Date())}_${sessionId}`
   try {
     // absolute, in the session's own folder: a relative path would land in the plugin's folder
     const dir = await $.session.cwd()
@@ -632,7 +701,7 @@ export async function writeExpanderFile($: any, given?: string) {
     })
     //await $.fs.write(`${dir}/${base}.txt`, expanderText())
     //await $.fs.write(`${dir}/${base}.md`, expanderMarkdown())
-    await $.fs.write(`${dir}/${base}.html`, expanderHtml())
+    await $.fs.write(`${dir}/${base}.html`, expanderHtml(sessionId))
   }
   catch (error: any) {
     $.ui.log(`writeExpanderFile error: ${error.toString()}`)

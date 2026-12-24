@@ -66,6 +66,9 @@ export type Theme = {
 
 declare module 'claude-code' {
   interface PluginState {
+    'sencha-steps': {
+      tooltips: boolean
+    }
     filetree: {
       tree: FileTree
       theme: Theme

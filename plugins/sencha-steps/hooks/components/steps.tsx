@@ -2,7 +2,7 @@ import { CHEVRON_CLOSED, CHEVRON_OPEN, CIRCLE_FILLED, CIRCLE_NERD } from './icon
 import type { Row, StepsItem, StepsProps, StepsView } from './stepsTypes'
 
 // rows of an expanded section the host sends at a time; scrolling moves this window
-export const WINDOW = 10
+export const WINDOW = 100
 
 const toRows = (items?: (string | StepsItem)[]): Row[] =>
   (items ?? []).map(i => (typeof i === 'string' ? { text: i } : i))
@@ -69,7 +69,7 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, onToggleF
       const barSize = clipped ? Math.max(1, Math.round((cap * cap) / sec.total)) : 0
       const barPos = clipped && maxScroll > 0 ? Math.round((sec.offset * (cap - barSize)) / maxScroll) : 0
       const titleColor =
-        sec.title !== 'tool.call' && sec.status !== 'runs' && sec.status !== 'fail' ? '#2dd4bf'
+        sec.title !== 'tool.call' && sec.status !== 'runs' && sec.status !== 'fail' ? (sec.title === 'turn.start' || sec.title === 'turn.complete' ? '#facc15' : '#2dd4bf')
           : sec.status === 'runs' ? 'warning'
             : sec.status === 'done' ? 'success'
               : sec.status === 'fail' ? 'error'
@@ -82,9 +82,11 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, onToggleF
       // the second column, in order: a subagent call in amber, then the rest
       const parts: { text: string; color?: string }[] = []
       // the agent id of a tool call or prompt run in a subagent's loop, in parentheses in cyan, first
-      if (sec.agent) parts.push({ text: `(${clean(sec.agent, metaCap)})`, color: '#22d3ee' })
+      if (sec.agent) parts.push({ text: `agent: ${clean(sec.agent, metaCap)}`, color: '#22d3ee' })
       if (meta) parts.push({ text: meta, color: 'white' })
-      if (subagent) parts.push({ text: subagent, color: '#f59e0b' })
+      // a turn's id, after its message, in the agent id's colour
+      if (sec.turnId && (sec.title === 'turn.start' || sec.title === 'turn.complete')) parts.push({ text: `· turn: ${clean(sec.turnId, metaCap)}`, color: '#22d3ee' })
+      if (subagent) parts.push({ text: `· ${subagent}`, color: 'white' })
       const head = (
         <Box
           key={sec.id}
@@ -103,11 +105,17 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, onToggleF
           </Box>
           {clipped && onScroll ? (
             <Box flexDirection="row" flexShrink={0} height={1}>
-              <Box width={3} flexShrink={0} height={1}>
-                <Button key={`up-${sec.id}`} plain label=" ↑" onPress={() => onScroll(sec.id, Math.max(0, sec.offset - 1))} />
+              <Box width={5} flexShrink={0} height={1}>
+                <Button key={`top-${sec.id}`} label="⤒" onPress={() => onScroll(sec.id, 0)} />
               </Box>
-              <Box width={3} flexShrink={0} height={1}>
-                <Button key={`down-${sec.id}`} plain label=" ↓" onPress={() => onScroll(sec.id, Math.min(maxScroll, sec.offset + 1))} />
+              <Box width={5} flexShrink={0} height={1}>
+                <Button key={`up-${sec.id}`} label="↑" onPress={() => onScroll(sec.id, Math.max(0, sec.offset - 1))} />
+              </Box>
+              <Box width={5} flexShrink={0} height={1}>
+                <Button key={`down-${sec.id}`} label="↓" onPress={() => onScroll(sec.id, Math.min(maxScroll, sec.offset + 1))} />
+              </Box>
+              <Box width={5} flexShrink={0} height={1}>
+                <Button key={`bottom-${sec.id}`} label="⤓" onPress={() => onScroll(sec.id, maxScroll)} />
               </Box>
             </Box>
           ) : null}
@@ -130,14 +138,14 @@ export function Steps({ ui, sections, onToggle, onScroll, onToggleIds, onToggleF
         >
           <Box marginLeft={5} flexGrow={1} flexShrink={1} overflow="hidden">
             {it.fold !== undefined && onToggleFold
-              ? <Box flexDirection="row" height={1} overflow="hidden">
+              ? <Box flexDirection="row" height={1} marginBottom={it.foldOpen ? 0 : 1} overflow="hidden">
                   <Box width={5} flexShrink={0} height={1} overflow="hidden">
                     <Button key={`fold-${sec.id}-${it.fold}`} label={it.foldOpen ? caretOpen : caretClosed} hover={{ color: 'white' }} onPress={() => onToggleFold(sec.id, it.fold as string, !it.foldOpen)} />
                   </Box>
-                  <Text color={it.color ?? props.itemColor} italic wrap="wrap">{withCount(it)}</Text>
+                  <Text color={it.color ?? props.itemColor} {...(it.italic === false ? {} : { italic: true })} wrap="wrap">{withCount(it)}</Text>
                 </Box>
               : it.idsToggle && onToggleIds
-              ? <Box flexDirection="row" height={1} overflow="hidden">
+              ? <Box flexDirection="row" height={1} marginBottom={it.idsOpen ? 0 : 0.5} overflow="hidden">
                   <Box width={5} flexShrink={0} height={1} overflow="hidden">
                     <Button key={`ids-${sec.id}`} label={it.idsOpen ? caretOpen : caretClosed} hover={{ color: '#93c5fd' }} onPress={() => onToggleIds(sec.id, !it.idsOpen)} />
                   </Box>

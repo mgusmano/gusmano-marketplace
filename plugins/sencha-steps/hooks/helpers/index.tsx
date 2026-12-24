@@ -1,5 +1,5 @@
 import type { EngineInterface, ToolCallInput } from 'claude-code'
-import { addItemToLatestSection, resetSections } from './sections'
+import { addItemToLatestSection, resetSections, PROGRESS_ROW } from './sections'
 
 export function relativeTo(cwd: string, path: string | undefined): string | undefined {
   if (!path || !cwd) return path
@@ -60,7 +60,7 @@ export async function appendLines($: EngineInterface, items: { name?: string }[]
   const fresh = items.flatMap(item => item.name === undefined || plain(item.name).trim() === '.' ? [] : [{ name: plain(item.name) }])
   if (fresh.length > 0) {
     for (const item of fresh) {
-      await addItemToLatestSection($, item.name)
+      await addItemToLatestSection($, item.name, undefined, undefined, PROGRESS_ROW)
     }
     await $.ui.scroll({ in: PANE, to: 'end' })
   }

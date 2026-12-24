@@ -14,5 +14,5 @@ export async function commandSteps($: any): Promise<{ text: string }> {
   } catch {
     return { text: 'Steps pane could not open: no surface is attached' }
   }
-  return { text: 'Steps pane opened' }
+  return { text: 'Sencha Steps pane opened' }
 }

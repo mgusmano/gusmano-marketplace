@@ -1,4 +1,7 @@
+import { atom, read, update } from 'claude-code'
 import type { Register, UiLogOptions, UiLogSink } from 'claude-code'
+// the Steps pane's own tooltips switch (its "? on" button). Steps owns this atom, so only Steps writes it.
+const tooltipsAtom = atom({ plugin: 'sencha-steps', key: 'tooltips' } as const, true as boolean)
 import {
   clearAll,
   appendLines,
@@ -15,28 +18,38 @@ import { Header } from './components/header'
 import { Steps } from './components/steps'
 import {
   sections, expanderProps, scrollSection, writeExpanderFile, expandAll, collapseAll, toggleSection, toggleIds, toggleFold, addItem, addSection,
-  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn, DETAILS_ROW,
+  addItemToLatestSection, setSectionStatus, runTests, setSessionTag, linkSpawn, RAW_ROW, accordionOn, toggleAccordion,
 } from './helpers/sections'
 
-// Adds one key: value field under a section. An array gets one row per element, each element kept on a single line as compact JSON. An object stays on one line too.
-// Its rows are Details rows: purple and italic, under the section's Details expander.
-async function addField($: any, key: string, value: unknown) {
-  if (Array.isArray(value)) {
-    await addItemToLatestSection($, `${key}:`, '#c4b5fd', true, DETAILS_ROW)
-    for (const el of value) {
-      await addItemToLatestSection($, JSON.stringify(el), '#c4b5fd', true, DETAILS_ROW)
-    }
-    return
-  }
-  await addItemToLatestSection($, `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`, '#c4b5fd', true, DETAILS_ROW)
+// The row of Test, Add Section and Add Item to Latest Section: shown until the "T" button hides it.
+let toolsOpen = false
+// the control whose ? is open on VS Code, where a hover card cannot show ('' for none)
+let openTipId = ''
+
+// short hover and tap text for the Steps pane's controls, keyed by control (as the hub's HELP_TEXT is)
+const HELP_TEXT: Record<string, string> = {
+  'bottom': 'Scrolls this pane to its last step.',
+  'export': "Writes every step, with its ids and raw data, to an HTML file in this session's folder.",
+  'accordion': 'When on, opening a step closes the others.',
+  'toggle': 'Opens every step and its ids and raw data, or closes them all.',
+  'tips': 'Shows a card for each button when hovered. On VS Code, a ? beside each button opens it instead.',
+  'tools': 'Shows or hides the Test, Add Section and Add Item row.',
+  'clear': 'Clears every step from this pane and its saved file.',
+  'close': 'Closes this pane.',
+  'test': 'Adds a test run of sections and items to this pane.',
+  'add-section': 'Adds an empty step to this pane.',
+  'add-item-latest': 'Adds an item to the latest step.',
+}
+function toggleTools($: any) {
+  toolsOpen = !toolsOpen
+  $.ui.invalidate('ui.render')
 }
 
-// AskUserQuestion's questions: a count row and one row per question, all Details rows
-async function addQuestions($: any, questions: unknown[]) {
-  await addItemToLatestSection($, `questions: ${questions.length}`, '#c4b5fd', true, DETAILS_ROW)
-  for (const q of questions) {
-    await addItemToLatestSection($, JSON.stringify(q), '#c4b5fd', true, DETAILS_ROW)
-  }
+// Everything a step receives, as JSON lines under the step's Raw expander: the event, or a tool's result when given.
+async function addRaw($: any, value: unknown) {
+  let json: string
+  try { json = JSON.stringify(value, null, 2) ?? String(value) } catch { json = String(value) }
+  for (const line of json.split('\n')) await addItemToLatestSection($, line, undefined, undefined, RAW_ROW)
 }
 
 export const register: Register = on => {
@@ -53,8 +66,9 @@ export const register: Register = on => {
     startedSession = sessionId
     setSessionTag(sessionId)
     await $.command.register({ name: 'sencha-steps', description: 'open the Sencha Steps side pane' })
-    await addSection($, 'session.start', `cwd: ${e.cwd}`)
-    await addItemToLatestSection($, `at: ${new Date().toLocaleString()}`, '#c4b5fd', true, DETAILS_ROW)
+    // the time is made here, not received, so it goes on the session's header line
+    await addSection($, 'session.start', `cwd: ${e.cwd} · at: ${new Date().toLocaleString()}`)
+    await addRaw($, e)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -66,6 +80,7 @@ export const register: Register = on => {
 
   on('ui.close', async ($, e, next) => {
     await addSection($, 'ui.close', JSON.stringify(e))
+    await addRaw($, e)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -82,10 +97,13 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // e.agentId is set when the prompt runs in a subagent's loop; the section shows it in parentheses
     await addSection($, 'prompt.submit', e.text, undefined, { agent: (e as { agentId?: string }).agentId })
-    // the full prompt text under the title, in italic purple, so it can be read when the title row is truncated
-    await addItemToLatestSection($, `text: ${e.text}`, '#c084fc', true, DETAILS_ROW)
+    await addRaw($, e)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  // the turn each loop is in (key: the subagent's id, '' for the main loop), from its turn.start to its turn.complete.
+  // A tool call's event carries no turn id, so its section takes the id from here.
+  const turnOfLoop = new Map<string, string>()
 
   on('turn.start', async ($, e, next) => {
     //$.ui.log(`turn.start ${JSON.stringify(e)}`)
@@ -114,16 +132,10 @@ export const register: Register = on => {
     catch (error: any) {
       message = error.toString()
     }
-    await addSection($, 'turn.start', message, undefined, { agent: e.agentId, turnId: (e as { turnId?: string }).turnId })
-    // every field the event carries, one line each under the section; for a subagent's turn, the Agent call
-    // that started it, which is what the loop id correlates to
-    // keys already shown elsewhere in the section (the prompt in the title and text row, the agent and parent in
-    // the blue id rows, the command in the title meta) are not repeated as rows
-    const shownElsewhere = new Set(['text', 'agentId', 'command', 'turnId'])
-    for (const [key, value] of Object.entries(e)) {
-      if (value === undefined || shownElsewhere.has(key)) continue
-      await addField($, key, value)
-    }
+    const turnId = (e as { turnId?: string }).turnId
+    if (turnId) turnOfLoop.set(e.agentId ?? '', turnId)
+    await addSection($, 'turn.start', message, undefined, { agent: e.agentId, turnId })
+    await addRaw($, e)
     // open the pane for this turn, so it shows even when the slash command cannot run mid-turn. Not awaited: the
     // open may never settle, and the turn must not wait on it. The host accepts focus only as true or left out.
     // only when the prompt has a <command-message>…</command-message> tag whose text starts with "sencha-hub:"
@@ -154,10 +166,11 @@ export const register: Register = on => {
     const dur = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
     const message = `time: ${dur}`;
     const result = await next(e)
-    await addSection($, 'turn.complete', message, undefined, { agent: e.agentId })
+    const turnId = (e as { turnId?: string }).turnId ?? turnOfLoop.get(e.agentId ?? '')
+    await addSection($, 'turn.complete', message, undefined, { agent: e.agentId, turnId })
+    await addRaw($, e)
+    turnOfLoop.delete(e.agentId ?? '')
     // spaces after the commas and colons give the row word breaks, so it wraps inside the pane instead of running off the right edge
-    const usage = `${'usage'}: ${JSON.stringify(result?.usage)?.replace(/,/g, ', ').replace(/:/g, ': ')}`
-    await addItemToLatestSection($, usage, '#c4b5fd', true, DETAILS_ROW)
     return result;
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -173,7 +186,7 @@ export const register: Register = on => {
     if ('progress' in e) {
       if (e.progress === true) {
         isProgress = true;
-        $.ui.log(`e.progress ${e.progress}`)
+        //$.ui.log(`e.progress ${e.progress}`)
       }
     }
     //$.ui.log(`isProgress ${isProgress} tool: ${e.tool}`)
@@ -186,24 +199,17 @@ export const register: Register = on => {
     if (e.tool === 'Edit') detail = relativeTo(sessionCwd, (e as { file_path?: string }).file_path)
     if (e.tool === 'Write') detail = relativeTo(sessionCwd, (e as { file_path?: string }).file_path)
     // e.agentId is set when the call runs in a subagent's loop; absent on the main loop
-    // an Agent call starts a subagent: its section says so, with the subagent type the call names
+    // an Agent call starts a subagent: its section shows the description the call gives it
     let subagent: string | undefined
     if (e.tool === 'Agent') {
-      const input = e as { subagent_type?: unknown; subagentType?: unknown }
-      const type = input.subagent_type ?? input.subagentType
-      subagent = type !== undefined ? `subagent call (${String(type)})` : 'subagent call'
+      const input = e as { description?: unknown }
+      const description = typeof input.description === 'string' ? input.description.trim() : ''
+      subagent = description !== '' ? description : 'subagent call'
     }
     // the call's own tool_use_id: an Agent call's id is what its subagent's sections are correlated to
     const toolId = (e as { tool_use_id?: string }).tool_use_id
-    const sectionId = await addSection($, 'tool.call', e.tool, detail, { status: 'runs', agent: e.agentId, subagent, toolId })
-    for (const [key, value] of Object.entries(e)) {
-      if (key === 'tool' || key === 'tool_use_id' || value === undefined) continue
-      if ((e.tool as string) === 'AskUserQuestion' && key === 'questions' && Array.isArray(value)) {
-        await addQuestions($, value)
-        continue
-      }
-      await addField($, key, value)
-    }
+    const sectionId = await addSection($, 'tool.call', e.tool, detail, { status: 'runs', agent: e.agentId, subagent, toolId, turnId: turnOfLoop.get(e.agentId ?? '') })
+    await addRaw($, e)
     let theResult;
     // a tool that throws must still leave its section as failed, not stuck on "runs" (the "..." glyph)
     try {
@@ -258,6 +264,8 @@ export const register: Register = on => {
         // new line would be skipped. Read the list from the start instead.
         if (read !== undefined && read.next < progressCursor()) read = await readProgress(0)
         if (read !== undefined) {
+          // diagnostic: what this poll received, so the Raw expander shows whether progress lines arrive
+          await addRaw($, { poll: { since: progressCursor(), next: read.next, data: read.data } })
           await appendLines($, read.data, read.next)
           if (progressFinished(read.data)) polledDone = true
         }
@@ -282,6 +290,7 @@ export const register: Register = on => {
       await addItemToLatestSection($, theResult.result)
     }
     setSectionStatus($, sectionId, failed ? 'fail' : 'done')
+    await addRaw($, { result: theResult })
     return theResult;
   }).catch((_, e, next) => next(e))
 
@@ -301,27 +310,62 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     try {
       const allExpanded = sections().length > 0 && sections().every(s => s.expanded)
-      const top = (Button: any) => (
-        <Box flexDirection="row" marginTop={1}>
-          <Button key="bottom" label="go to bottom" onPress={() => $.ui.scroll({ in: PANE, to: 'end' }).catch(err => doError($, err))} />
-          <Button key="clear" label="clear" onPress={() => clearAll($).catch(err => doError($, err))} />
-          <Box flexGrow={1} />
-          <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />
+      // the Steps pane's tooltips switch: on, a control's card shows while the pointer is over it
+      const tooltipsOn = (await read($, tooltipsAtom)) === true
+      // a control with a hover card: a small card above it, shown only while the pointer is over the control and the tooltips are on
+      const tip = (id: string, control: any) => (
+        <Box key={`tip-${id}`} flexDirection="row">
+          {control}
+          {tooltipsOn
+            ? <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
+                <Text size="body">{HELP_TEXT[id]}</Text>
+              </Box>
+            : null}
+          {/* VS Code cannot show a hover card: its ? opens the same text beneath the row instead */}
+          {tooltipsOn && e.surface === 'vscode'
+            ? <Button key={`help-${id}`} dimColor label="?" onPress={() => { openTipId = openTipId === id ? '' : id; $.ui.invalidate('ui.render') }} />
+            : null}
         </Box>
       )
-      const test = (Button: any) => (
+      const tipText = (id: string) => (tooltipsOn && e.surface === 'vscode' && openTipId === id
+        ? <Box marginTop={1}><Text size="body">{HELP_TEXT[id]}</Text></Box>
+        : null)
+      const top = (Button: any) => (
         <Box flexDirection="row" marginTop={1}>
-          <Button key="test" label="Test" onPress={() => runTests($).catch(err => doError($, err))} />
-          <Button key="export" label="Export" onPress={() => writeExpanderFile($).catch(err => doError($, err))} />
-          <Button key="add-section" label="Add Section" onPress={() => addSection($).catch(err => doError($, err))} />
-          <Button key="add-item-latest" label="Add Item to Latest Section" onPress={() => addItemToLatestSection($).catch(err => doError($, err))} />
-          <Button key="toggle" label={allExpanded ? 'Collapse All' : 'Expand All'} onPress={() => {
-            const all = sections().length > 0 && sections().every(s => s.expanded)
-            return (all ? collapseAll($) : expandAll($)).catch(err => doError($, err))
-          }} />
+          {tip('bottom', <Button key="bottom" label="go to bottom" onPress={() => $.ui.scroll({ in: PANE, to: 'end' }).catch(err => doError($, err))} />)}
+          <Box marginLeft={1} marginRight={1}>
+            {tip('export', <Button key="export" label="Export" onPress={() => writeExpanderFile($).catch(err => doError($, err))} />)}
+          </Box>
+          <Box marginRight={1}>
+            {tip('accordion', <Button key="accordion" label={`Accordion ${accordionOn() ? 'on' : 'off'}`} onPress={() => toggleAccordion($)} />)}
+          </Box>
+          <Box marginRight={1}>
+            {tip('toggle', <Button key="toggle" label={allExpanded ? 'Collapse All' : 'Expand All'} onPress={() => {
+              const all = sections().length > 0 && sections().every(s => s.expanded)
+              return (all ? collapseAll($) : expandAll($)).catch(err => doError($, err))
+            }} />)}
+          </Box>
+          <Box flexGrow={1} />
+          <Box marginRight={0.5}>
+            {tip('tips', <Button key="tips-toggle" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err))} />)}
+          </Box>
+          <Box marginRight={0.5}>
+            {tip('tools', <Button key="tools-toggle" label="T" onPress={() => toggleTools($)} />)}
+          </Box>
+          <Box marginRight={0.5}>
+            {tip('clear', <Button key="clear" label="clear" onPress={() => clearAll($).catch(err => doError($, err))} />)}
+          </Box>
+          {tip('close', <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />)}
+        </Box>
+      )
+      const third = (Button: any) => (
+        <Box flexDirection="row" marginTop={1}>
+          {tip('test', <Button key="test" label="Test" onPress={() => runTests($).catch(err => doError($, err))} />)}
+          {tip('add-section', <Button key="add-section" label="Add Section" onPress={() => addSection($).catch(err => doError($, err))} />)}
+          {tip('add-item-latest', <Button key="add-item-latest" label="Add Item to Latest Section" onPress={() => addItemToLatestSection($).catch(err => doError($, err))} />)}
         </Box>
       )
       const bottom = (Button: any) => (
@@ -346,7 +390,8 @@ export const register: Register = on => {
             </Box>
             <Box marginTop={1}><Text color="cyan" dimColor>{`session: ${sessionId}`}</Text></Box>
             {top(Button)}
-            {test(Button)}
+            {tipText('clear')}
+            {toolsOpen ? third(Button) : null}
             <Box marginTop={1}><Text color="yellow" italic>STEPS</Text></Box>
             {dropped.length > 0 ? <Box marginTop={1}><Text color="error">{`expander props: dropped ${dropped.join(', ')}`}</Text></Box> : null}
 

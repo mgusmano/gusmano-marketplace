@@ -14,6 +14,8 @@ import { loadSkillOptions } from './helpers/skills'
 import { deleteV8, deleteEverything } from './helpers/actions'
 import { logSessionStart } from './helpers/sessionLog'
 import { renderFeedbackPane, FEEDBACK_PANE } from './helpers/feedbackPane'
+import { renderLoginPane, LOGIN_PANE } from './helpers/loginPane'
+import { writeLog, clearLog } from './helpers/debug'
 import type { SessionIdentity } from './helpers/sessionLog'
 
 let userEmail = ''
@@ -33,8 +35,11 @@ const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 // the same atom footer.ts reads (same plugin and key), declared here so the update below is visible to the scan
 const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 let openHelpId = ''
-// the hover tooltips on the prompt's buttons, toggled by the ? button beside About
-let tooltipsOn = false
+// the hover tooltips on the prompt's buttons, toggled by the ? button beside About. An atom, so the Steps pane
+// (its own plugin, same plugin and key) shows its tooltips under the same switch.
+const tooltipsAtom = atom({ plugin: 'sencha-hub', key: 'tooltips' } as const, false as boolean)
+// the email of the account signed in from the Login pane ('' when signed out); the same atom loginPane.tsx writes
+const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 
 // the folder the current turn started in, read at turn.start; the Delete button works in it
 let turnFolder = ''
@@ -163,6 +168,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => renderUsagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => renderLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => renderFeedbackPane($, e, sessionIdentity())).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: LOGIN_PANE }, async ($, e, next) => renderLoginPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
@@ -186,8 +192,8 @@ export const register: Register = on => {
         {control}
         {tooltipsOn
           ? <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
-              <Text size="body">{HELP_TEXT[id]}</Text>
-            </Box>
+            <Text size="body">{HELP_TEXT[id]}</Text>
+          </Box>
           : null}
       </Box>
     )
@@ -212,6 +218,8 @@ export const register: Register = on => {
       marginBottom = 1
     }
 
+    const tooltipsOn = (await read($, tooltipsAtom)) === true;
+    const signedInAs = await read($, loginAtom);
     const current = (await read($, skillAtom)) ?? 'e';
     const skillOptions = await loadSkillOptions($);
     const commands = await registeredCommands($);
@@ -221,19 +229,28 @@ export const register: Register = on => {
       <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
         <Box flexDirection="row">
           {header}
+          {signedInAs !== ''
+            ? <Box key="logged-in" marginLeft={1}><Text color="#22c55e">logged in</Text></Box>
+            : <Box key="logged-in" marginLeft={1}><Text color="#f87171">not logged in</Text></Box>}
           <Box flexGrow={1} />
           <Box marginLeft={1}>
+            <Box key="feedback-gap" marginRight={0.5}>
+              {withHelp('test-two', <Button key="test-two" label="Feedback" onPress={() => {
+                closeHelp();
+                $.ui.open({ id: FEEDBACK_PANE, title: 'Feedback', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+              }} />)}
+            </Box>
             {tip('about', <Button key="help" label="about" onPress={() => { closeHelp(); $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err)) }} />)}
             {helpButton('about')}
             {/* always has its tooltip, even when the other tooltips are off */}
             <Box key="tip-tooltips" flexDirection="row" marginLeft={0.5}>
-              <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); tooltipsOn = !tooltipsOn; $.ui.invalidate('ui.render') }} />
+              <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
               <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
                 <Text size="body">{tooltipsOn ? 'Tooltips are on. Click to turn them off.' : 'Tooltips are off. Click to turn them on.'}</Text>
               </Box>
             </Box>
           </Box>
-         
+
         </Box>
         <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           <Box>
@@ -267,21 +284,29 @@ export const register: Register = on => {
           </Box>
         </Box>
         <Box flexDirection="row" gap={0.5} alignItems={e.surface === 'vscode' ? 'center' : undefined} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
-          {hasSteps &&withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err)) }} />)}
+          {hasSteps && withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err)) }} />)}
           {hasTree && withHelp('tree', <Button key="sencha-tree" label="Tree" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('usage', <Button key="usage" label="Usage" onPress={() => {
             closeHelp();
             openUsage($).catch(err => doError($, err))
           }} />)}
-          
+
           {withHelp('log', <Button key="log" label="Log" onPress={() => {
             closeHelp();
             $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
           }} />)}
-          {withHelp('test-two', <Button key="test-two" label="Feedback" onPress={() => {
+          {withHelp('login', <Button key="login" label="Login" onPress={() => {
             closeHelp();
-            $.ui.open({ id: FEEDBACK_PANE, title: 'Feedback', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+            $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true }).catch(err => doError($, err))
           }} />)}
+          <Button key="debug" label="debug" onPress={async () => {
+            closeHelp()
+            await writeLog($, 'before mount', { name: 'marc' });
+          }} />
+          <Button key="debug" label="clear" onPress={async () => {
+            closeHelp()
+            await clearLog($);
+          }} />
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
           {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
@@ -298,7 +323,7 @@ export const register: Register = on => {
           {withHelp('ask', <Button key="ask" label="Ask" onPress={() => { closeHelp(); $.command.run({ command: 'ask', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('delete-v8', <Button key="delete-v8" label="delete v8 folder" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
           {withHelp('delete-everything', <Button key="delete-everything" label="Delete" onPress={async () => { closeHelp(); await deleteEverything($, turnFolder).catch(err => doError($, err)) }} />)}
-          {withHelp('reload-plugin',<Button key="reload-plugin" label="/reload-plugins"onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}
+          {withHelp('reload-plugin', <Button key="reload-plugin" label="/reload-plugins" onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}
           {withHelp('clear', <Button key="clear" label="/clear" onPress={() => { closeHelp(); $.prompt.fill({ text: '/clear', mode: 'replace' }).catch(err => doError($, err)) }} />)}
         </Box>
         {/* VS Code: one line is always reserved for the help text, so the panel does not grow when a ? is clicked */}

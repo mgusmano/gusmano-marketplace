@@ -48,6 +48,7 @@ Use this skill to create an ExtJS application
         * continue to the next step
     * if skill, refer to the extjs-rules skill for the rules to create the application and continue to the next step
 
+* wait to look for Claude Code artifacts until there is a yes answer to the next question
 * Call the `AskUserQuestion` tool (not a plain-text prompt) to ask if an artifact should be selected for implementation (yes or no)
 * if no, do the following: 
     * Run Model Context Protocol tool `extjs-tools_sencha-stop` and wait for it to fully complete.
