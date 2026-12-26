@@ -9,6 +9,6 @@ export async function commandBuild($: EngineInterface): Promise<{ text: string }
   const tool = 'mcp__plugin_sencha-hub_extjs-tools__sencha-app-build'
   // The generated MCP result union exceeds TypeScript's instantiation depth for this dynamic call.
   // @ts-ignore
-  const result: any = await $.tool.call({ tool, input: { cwd, progress: true } } as never)
+  const result: any = await $.tool.call({ tool, cwd, progress: true } as never)
   return { text: typeof result?.text === 'string' ? result.text : JSON.stringify(result) }
 }
