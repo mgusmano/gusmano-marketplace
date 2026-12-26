@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 
 // Runs sencha app build in the current folder and returns its output. Errors are thrown so the caller can show them.
-export async function commandCallit($: EngineInterface): Promise<{ text: string }> {
-              $.ui.toast('in commandCallit')
+export async function commandBuild($: EngineInterface): Promise<{ text: string }> {
+              $.ui.toast('in commandBuild')
   // the absolute path of the current folder, the same way deleteV8 works on the current folder
   const { stdout } = (await $.process.run(['pwd'])) as { stdout: string }
   const cwd = stdout.trim()

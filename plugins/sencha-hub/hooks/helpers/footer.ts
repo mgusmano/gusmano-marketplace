@@ -6,7 +6,7 @@ export type Fill = number | null
 export const tokensAtom = atom({ plugin: 'sencha-hub', key: 'tokens' } as const, null)
 export const windowAtom = atom({ plugin: 'sencha-hub', key: 'window' } as const, null)
 export const percentAtom = atom({ plugin: 'sencha-hub', key: 'percent' } as const, null)
-export const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null)
+export const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 
 // reads the session's context and cost usage into the atoms above; keeps the last reading on error
 export async function refresh($: EngineInterface) {
@@ -27,6 +27,14 @@ export async function refresh($: EngineInterface) {
   } catch {
     // keep the last reading
   }
+}
+
+// refreshes all four footer numbers: tokens, window, and percent from the breakdown, and USD from usage
+export async function refreshFooter($: EngineInterface) {
+  await refresh($)
+  const { cost } = await $.session.usage()
+  await update($, costAtom, () => cost?.usd ?? null)
+  $.ui.invalidate('ui.render')
 }
 
 // the status line under the prompt: tokens used/window, percent, and cost

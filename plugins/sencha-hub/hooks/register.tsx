@@ -1,14 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, EngineInterface } from 'claude-code'
 import { doError } from '../common'
-import { commandCallit } from './commands/commandCallit'
-import { commandAsk } from './commands/commandAsk'
+import { commandBuild } from './commands/commandBuild'
+import { commandPermissionTest } from './commands/commandPermissionTest'
 import { buildHeader } from './helpers/header'
 import { HELP_PANE, HELP_TEXT } from './helpers/help'
 import { renderHelpPane } from './helpers/helpPane'
 import { renderUsagePane, openUsage, USAGE_PANE } from './helpers/usagePane'
 import { renderLogPane, LOG_PANE } from './helpers/logPane'
-import { footerText, refresh } from './helpers/footer'
+import { footerText, refresh, refreshFooter } from './helpers/footer'
 import { registeredCommands } from './helpers/commands'
 import { loadSkillOptions } from './helpers/skills'
 import { deleteV8, deleteEverything } from './helpers/actions'
@@ -16,6 +16,7 @@ import { logSessionStart } from './helpers/sessionLog'
 import { renderFeedbackPane, FEEDBACK_PANE } from './helpers/feedbackPane'
 import { renderLoginPane, LOGIN_PANE } from './helpers/loginPane'
 import { writeLog, clearLog } from './helpers/debug'
+import { renderSenchaLogPane, openSenchaLogPane, SENCHA_LOG_PANE } from './helpers/senchaLogPane'
 import type { SessionIdentity } from './helpers/sessionLog'
 
 let userEmail = ''
@@ -23,17 +24,9 @@ let userName = ''
 let userGitName = ''
 let surface = ''
 
-// refreshes all four footer numbers: tokens, window, and percent from the breakdown, and USD from usage
-async function refreshFooter($: EngineInterface) {
-  await refresh($)
-  const { cost } = await $.session.usage()
-  await update($, costAtom, () => cost?.usd ?? null)
-  $.ui.invalidate('ui.render')
-}
-
-const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
-// the same atom footer.ts reads (same plugin and key), declared here so the update below is visible to the scan
+// the footer's cost, written by session.measure; the same atom footer.ts reads (same plugin and key)
 const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
+const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 let openHelpId = ''
 // the hover tooltips on the prompt's buttons, toggled by the ? button beside About. An atom, so the Steps pane
 // (its own plugin, same plugin and key) shows its tooltips under the same switch.
@@ -69,46 +62,16 @@ async function welcome($: EngineInterface, e: any, id: string) {
 
 export const register: Register = on => {
 
-  on('session.measure', async ($, e, next) => {
-    // $.ui.log(`e ${JSON.stringify(e)}`)
-    const result = await next(e)
-    //$.ui.log(`session.measure cost: ${e.cost?.usd}`) // temporary: confirms the event fires
-    // the footer's cost comes from this event
-    await update($, costAtom, () => e.cost?.usd ?? null)
-    $.ui.invalidate('ui.render')
-    // await take($, e.rateLimits, e.cost?.usd).catch(() => {})
-    return result
-  })
-
-  // // Every block of the model's reply comes through here once, as text, before it is stored.
-  // on('session.append', { door: 'response' }, async ($, e, next) => {
-  //   const said = e.message.content.some(
-  //     block => block.type === 'text' && typeof block.text === 'string' && WORD.test(block.text),
-  //   )
-  //   if (said && (await goesOffByItself($))) {
-  //     await fireworks($)
-  //   }
-  //   return next(e)
-  // })
-
-  on('ui.render', { component: 'Placed' }, async ($, e, next) => {
-    const id = e.props.id
-    if (id.startsWith(`${WELCOME}-`)) {
-      return welcome($, e, id)
-    }
-    return next(e)
-  })
-
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
-    await $.command.register({ name: 'callit', description: 'run a Sencha app build in this folder' })
-    await $.command.register({ name: 'ask', description: 'ask example' })
+    await $.command.register({ name: 'sencha-build', description: 'run a Sencha app build in this folder' })
+    await $.command.register({ name: 'sencha-permission-test', description: 'permission test example' })
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('command.run', { command: 'callit' }, async $ => commandCallit($)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('command.run', { command: 'ask' }, async ($, e, next) => commandAsk($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  on('command.run', { command: 'sencha-build' }, async $ => commandBuild($)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  on('command.run', { command: 'sencha-permission-test' }, async ($, e, next) => commandPermissionTest($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   // the folder the turn started in: a folder the turn creates is not the one it began in
   on('turn.start', async ($, e, next) => {
@@ -164,11 +127,20 @@ export const register: Register = on => {
     }
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
+
+  on('ui.render', { component: 'Placed' }, async ($, e, next) => {
+    const id = e.props.id
+    if (id.startsWith(`${WELCOME}-`)) {
+      return welcome($, e, id)
+    }
+    return next(e)
+  })
   on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => renderHelpPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => renderUsagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => renderLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => renderFeedbackPane($, e, sessionIdentity())).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: LOGIN_PANE }, async ($, e, next) => renderLoginPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: SENCHA_LOG_PANE }, async ($, e, next) => renderSenchaLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
@@ -186,7 +158,6 @@ export const register: Register = on => {
       openHelpId = ''
       $.ui.invalidate('ui.render')
     }
-    // a control with a tooltip: a small card floating above it, hidden until the pointer is over the control
     const tip = (id: string, control: any) => (
       <Box key={`tip-${id}`} flexDirection="row">
         {control}
@@ -197,12 +168,9 @@ export const register: Register = on => {
           : null}
       </Box>
     )
-    // the ? toggles are for VS Code, where a hover can't show a card; the desktop shows the hover card instead
-    // on VS Code, the ? shows only while the tooltips are on
     const helpButton = (id: string) => (e.surface === 'vscode' && tooltipsOn
       ? <Button key={`help-${id}`} dimColor label="?" onPress={() => toggleHelp(id).catch(err => doError($, err))} />
       : null)
-    // a control with its ? right beside it, with no gap, so the pair reads as one unit
     const withHelp = (id: string, control: any) => (
       <Box key={`pair-${id}`} flexDirection="row">
         {tip(id, control)}
@@ -234,6 +202,18 @@ export const register: Register = on => {
             : <Box key="logged-in" marginLeft={1}><Text color="#f87171">not logged in</Text></Box>}
           <Box flexGrow={1} />
           <Box marginLeft={1}>
+            <Box key="test-debug-gap" marginRight={0.5}>
+              <Button key="debug" label="Test Debug" onPress={async () => {
+                closeHelp()
+                await writeLog($, 'test debug', { name: 'marc' });
+              }} />
+            </Box>
+            <Box key="login-gap" marginRight={0.5}>
+              {withHelp('login', <Button key="login" label="Login" onPress={() => {
+                closeHelp();
+                $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+              }} />)}
+            </Box>
             <Box key="feedback-gap" marginRight={0.5}>
               {withHelp('test-two', <Button key="test-two" label="Feedback" onPress={() => {
                 closeHelp();
@@ -242,7 +222,6 @@ export const register: Register = on => {
             </Box>
             {tip('about', <Button key="help" label="about" onPress={() => { closeHelp(); $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err)) }} />)}
             {helpButton('about')}
-            {/* always has its tooltip, even when the other tooltips are off */}
             <Box key="tip-tooltips" flexDirection="row" marginLeft={0.5}>
               <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
               <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
@@ -295,17 +274,9 @@ export const register: Register = on => {
             closeHelp();
             $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
           }} />)}
-          {withHelp('login', <Button key="login" label="Login" onPress={() => {
-            closeHelp();
-            $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true }).catch(err => doError($, err))
-          }} />)}
-          <Button key="debug" label="debug" onPress={async () => {
+          <Button key="sencha-log-pane" label="Debug" onPress={() => {
             closeHelp()
-            await writeLog($, 'before mount', { name: 'marc' });
-          }} />
-          <Button key="debug" label="clear" onPress={async () => {
-            closeHelp()
-            await clearLog($);
+            openSenchaLogPane($).catch(err => doError($, err))
           }} />
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
@@ -313,14 +284,14 @@ export const register: Register = on => {
         </Box>
         {/* the test row: the command test buttons, on their own line under the main row */}
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
-          {withHelp('callit', <Button key="callit" label="Call it" onPress={() => {
+          {withHelp('build', <Button key="build" label="Build" onPress={() => {
             closeHelp()
             $.ui.toast('Sencha app build running…')
-            $.command.run({ command: 'callit', args: '' })
+            $.command.run({ command: 'sencha-build', args: '' })
               .then((out: any) => $.ui.toast(String(out?.text ?? out)))
               .catch(err => { doError($, err); $.ui.toast(`Sencha app build failed: ${err?.message ?? String(err)}`) })
           }} />)}
-          {withHelp('ask', <Button key="ask" label="Ask" onPress={() => { closeHelp(); $.command.run({ command: 'ask', args: '' }).catch(err => doError($, err)) }} />)}
+          {withHelp('permission-test', <Button key="permission-test" label="Permission test" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-permission-test', args: '' }).catch(err => doError($, err)) }} />)}
           {withHelp('delete-v8', <Button key="delete-v8" label="delete v8 folder" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
           {withHelp('delete-everything', <Button key="delete-everything" label="Delete" onPress={async () => { closeHelp(); await deleteEverything($, turnFolder).catch(err => doError($, err)) }} />)}
           {withHelp('reload-plugin', <Button key="reload-plugin" label="/reload-plugins" onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}
@@ -337,13 +308,35 @@ export const register: Register = on => {
     )
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
-    $.ui.log(`AgentRow`)
-    // the row's text is its description, with the agent id after it in parentheses in cyan (SGR escapes are drawn in the body)
-    const { id, description } = e.props
-    const idPart = id ? ` \x1b[36m(${id})\x1b[0m` : ''
-    const body = `${idPart.trimStart()}${idPart ? ' ' : ''}${description ?? ''}`
-    return next({ ...e, props: { ...e.props, body } })
-  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+  //   $.ui.log(`AgentRow`)
+  //   // the row's text is its description, with the agent id after it in parentheses in cyan (SGR escapes are drawn in the body)
+  //   const { id, description } = e.props
+  //   const idPart = id ? ` \x1b[36m(${id})\x1b[0m` : ''
+  //   const body = `${idPart.trimStart()}${idPart ? ' ' : ''}${description ?? ''}`
+  //   return next({ ...e, props: { ...e.props, body } })
+  // }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  on('session.measure', async ($, e, next) => {
+    // $.ui.log(`e ${JSON.stringify(e)}`)
+    const result = await next(e)
+    //$.ui.log(`session.measure cost: ${e.cost?.usd}`) // temporary: confirms the event fires
+    // the footer's cost comes from this event
+    await update($, costAtom, () => e.cost?.usd ?? null)
+    $.ui.invalidate('ui.render')
+    // await take($, e.rateLimits, e.cost?.usd).catch(() => {})
+    return result
+  })
+
+  // // Every block of the model's reply comes through here once, as text, before it is stored.
+  // on('session.append', { door: 'response' }, async ($, e, next) => {
+  //   const said = e.message.content.some(
+  //     block => block.type === 'text' && typeof block.text === 'string' && WORD.test(block.text),
+  //   )
+  //   if (said && (await goesOffByItself($))) {
+  //     await fireworks($)
+  //   }
+  //   return next(e)
+  // })
 
 }

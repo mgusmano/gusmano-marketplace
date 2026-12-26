@@ -17,8 +17,8 @@ export const HELP_TEXT: Record<string, string> = {
   'log': 'Opens the Log side pane. Press Get there to load the newest rows of the hub log.',
   'login': 'Opens the Login side pane, where you sign in to your Sencha account with your email and password.',
   'refresh-footer': 'Refreshes the footer numbers: tokens, context window, percent and cost.',
-  'callit': 'Runs the callit command: starts a Sencha app build on a sample project path. For development.',
-  'ask': 'Runs the ask command: asks you to confirm a test setting, then runs the check.',
+  'build': 'Runs the Build command: starts a Sencha app build in the current folder.',
+  'permission-test': 'Runs the Permission test command: asks you to confirm a test setting, then runs the check.',
 }
 
 export const HELP_MARKDOWN = `# Sencha
@@ -57,6 +57,6 @@ Click a section's header to open or close it.
 
 ## Commands
 - \`/sencha\`: opens the side pane.
-- \`/callit\`: runs a Sencha app build on a sample project path. It is for development.
-- \`/ask\`: asks for permission to set a test value, then checks the result. It is for development.
+- \`/sencha-build\`: runs a Sencha app build in the current folder.
+- \`/sencha-permission-test\`: asks for permission to set a test value, then checks the result. It is for development.
 `
