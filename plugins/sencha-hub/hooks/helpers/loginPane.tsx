@@ -8,12 +8,32 @@ import type { SenchaAccount } from './senchaLogin'
 // the Login side pane's id, opened from the Login button
 export const LOGIN_PANE = 'sencha-login'
 
+// the card shown to a signed-out user at the start of a new session, and the note shown after a sign-in from it
+export const LOGIN_PROMPT = 'sencha-login-prompt'
+
+// whether the LOGIN_PROMPT item has been placed in this session, so it is placed once and not again
+let promptPlaced = false
+
+// fills the email field with the session's identity email (from the welcome lookup), unless the person has already typed one
+export function suggestLoginEmail(email: string): void {
+  if (email && loginEmail === '') loginEmail = email
+}
+
+// places the LOGIN_PROMPT item if this session has not placed it yet
+export async function placePrompt($: EngineInterface): Promise<void> {
+  if (promptPlaced) return
+  promptPlaced = true
+  await $.ui.place({ id: `${LOGIN_PROMPT}-1` })
+}
+
 // the email of the account signed in with this form ('' when signed out), read by the above-prompt row
 export const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 
 // the form's text and the sign-in state. The password lives only in this module, is never stored, and is cleared
 // after each attempt.
 let loginEmail = ''
+// the email of the last successful sign-in, kept so a log off does not clear it from the field
+let lastSignedInEmail = ''
 let loginPassword = ''
 let loginBusy = false
 let loginStatus = ''
@@ -39,6 +59,20 @@ async function signIn($: EngineInterface): Promise<void> {
       loginStatus = `Signed in as ${String(result.data.email ?? email)}`
       loginAccount = result.data
       await update($, loginAtom, () => email)
+      lastSignedInEmail = email
+      // the same placed item (LOGIN_PROMPT) now draws the signed-in note in place of the form; place it if this session never did
+      await placePrompt($)
+      $.ui.invalidate('ui.render')
+      // the redraw happens after this returns, so the scroll target may not exist yet: try once more if it is denied
+      // the target is the placed item itself (its id), since the host only finds elements that are keyed by their placed id
+      const scrollToNote = () => $.ui.scroll({ to: { key: `${LOGIN_PROMPT}-1` }, block: 'end' }).catch(err => { doError($, err); return {} as { deny?: string } })
+      let scrolled = await scrollToNote() as { deny?: string }
+      if (scrolled.deny) {
+        // a short pause for the host to draw the note (setTimeout is not typed in this project, so it is called on globalThis)
+        await new Promise<void>(resolve => (globalThis as any).setTimeout(resolve, 300))
+        scrolled = await scrollToNote() as { deny?: string }
+      }
+      if (scrolled.deny) $.ui.log(`mjg scroll to the note denied: ${scrolled.deny}`)
     }
     else {
       loginStatus = result.error
@@ -57,9 +91,11 @@ async function signIn($: EngineInterface): Promise<void> {
 }
 
 // Clears the signed-in account: the pane's account data and the shared atom the above-prompt row reads.
-async function signOut($: EngineInterface): Promise<void> {
+export async function signOut($: EngineInterface): Promise<void> {
   loginAccount = null
   loginStatus = 'Logged off.'
+  // the email stays in the field after a log off: it is kept in its own variable, not cleared with the account
+  loginEmail = lastSignedInEmail || loginEmail
   try {
     await update($, loginAtom, () => '')
   }
@@ -87,7 +123,7 @@ function accountLines(account: SenchaAccount): string[] {
 const LABEL_COLUMN = 12
 
 // the sign-in form: email, password, Sign in, and the result under it
-function loginForm($: EngineInterface, e: any) {
+export function loginForm($: EngineInterface, e: any) {
   const { Box, Text, Input, Button, Progress } = $.ui.resolve(e)
   return (
     <Box flexDirection="column" width={'100%'}>
@@ -121,9 +157,6 @@ function loginForm($: EngineInterface, e: any) {
                 $.ui.invalidate('ui.render')
               }}
               onSubmit={() => {
-                //console.log('signin');
-                debugger;
-                $.ui.log(`submit1`)
                 signIn($).catch(err => doError($, err))
               }}
             />
@@ -141,9 +174,6 @@ function loginForm($: EngineInterface, e: any) {
           signIn($).catch(err => doError($, err))
         }}
       />
-      {loginAccount
-        ? <Button key="login-signout" label="Log off" onPress={() => { signOut($).catch(err => doError($, err)) }} />
-        : null}
       <Box key="login-status" minHeight={1}>
         {loginBusy
           ? <Progress key="login-progress" label="Signing in..." />
@@ -151,12 +181,18 @@ function loginForm($: EngineInterface, e: any) {
             ? <Text>{loginStatus}</Text>
             : null}
       </Box>
-      {loginAccount
-        ? <Box key="login-account" flexDirection="column">
-          <Text>Account data:</Text>
-          {accountLines(loginAccount).map((line, i) => <Text key={`account-${i}`} size="caption">{line}</Text>)}
-        </Box>
-        : null}
+    </Box>
+  )
+}
+
+// the signed-in account's data, for the signed-in note: nothing while signed out
+export function accountDetails($: EngineInterface, e: any) {
+  const { Box, Text } = $.ui.resolve(e)
+  if (!loginAccount) return null
+  return (
+    <Box key="login-account" flexDirection="column">
+      <Text>Account data:</Text>
+      {accountLines(loginAccount).map((line, i) => <Text key={`account-${i}`} size="caption">{line}</Text>)}
     </Box>
   )
 }

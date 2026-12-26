@@ -39,7 +39,7 @@ async function sendFeedback($: EngineInterface, text: string, who: SessionIdenti
 
 // the feedback form, shown in the Feedback pane.
 // `who` is null until the session-start log has succeeded; the email shows and Send enables only then.
-function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | null) {
+export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | null) {
   let { Box, Text, Input, Button, Progress } = $.ui.resolve(e);
   return (
     <Box flexDirection="column" width={'100%'} >

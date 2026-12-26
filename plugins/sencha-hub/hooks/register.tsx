@@ -4,8 +4,8 @@ import { doError } from '../common'
 import { commandBuild } from './commands/commandBuild'
 import { commandPermissionTest } from './commands/commandPermissionTest'
 import { buildHeader } from './helpers/header'
-import { HELP_PANE, HELP_TEXT } from './helpers/help'
-import { renderHelpPane } from './helpers/helpPane'
+import { ABOUT_PANE, HELP_TEXT } from './helpers/help'
+import { renderAboutPane } from './helpers/aboutPane'
 import { renderUsagePane, openUsage, USAGE_PANE } from './helpers/usagePane'
 import { renderLogPane, LOG_PANE } from './helpers/logPane'
 import { footerText, refresh, refreshFooter } from './helpers/footer'
@@ -14,10 +14,14 @@ import { loadSkillOptions } from './helpers/skills'
 import { deleteV8, deleteEverything } from './helpers/actions'
 import { logSessionStart } from './helpers/sessionLog'
 import { renderFeedbackPane, FEEDBACK_PANE } from './helpers/feedbackPane'
-import { renderLoginPane, LOGIN_PANE } from './helpers/loginPane'
+import { renderLoginPane, loginForm, accountDetails, signOut, placePrompt, suggestLoginEmail, LOGIN_PANE, LOGIN_PROMPT } from './helpers/loginPane'
 import { writeLog, clearLog } from './helpers/debug'
-import { renderSenchaLogPane, openSenchaLogPane, SENCHA_LOG_PANE } from './helpers/senchaLogPane'
+import { renderDebugPane, openDebugPane, DEBUG_PANE } from './helpers/debugPane'
 import type { SessionIdentity } from './helpers/sessionLog'
+
+const STEPS_PANE = 'sencha-steps'
+const TREE_PANE = 'sencha-tree'
+const WELCOME = 'sencha-welcome'
 
 let userEmail = ''
 let userName = ''
@@ -33,6 +37,9 @@ let openHelpId = ''
 const tooltipsAtom = atom({ plugin: 'sencha-hub', key: 'tooltips' } as const, false as boolean)
 // the email of the account signed in from the Login pane ('' when signed out); the same atom loginPane.tsx writes
 const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
+// whether the signed-in note shows the account data (expanded) or hides it (collapsed)
+// (a module variable, not an atom: the host only accepts its own list of atom keys)
+let accountExpanded = false
 
 // the folder the current turn started in, read at turn.start; the Delete button works in it
 let turnFolder = ''
@@ -42,10 +49,44 @@ let sessionLogged = false
 // true while logSessionStart is running, so a second turn doesn't start another one
 let sessionLogging = false
 
-const WELCOME = 'sencha-welcome'
 // the session-start identity once it has succeeded, or null before then
 function sessionIdentity(): SessionIdentity | null {
   return sessionLogged ? { name: userName, gitname: userGitName, email: userEmail } : null
+}
+
+async function loginPrompt($: EngineInterface, e: any) {
+  const { Box } = $.ui.resolve(e);
+  const { header } = await buildHeader($, e)
+  return (
+    <Box flexDirection="column" borderStyle="round" paddingX={1} gap="md">
+      <Box flexDirection="row">
+        {header} <Box marginLeft={1}> You are not logged in.</Box>
+      </Box>
+      {loginForm($, e)}
+    </Box>
+  )
+}
+
+// the note placed after a successful sign-in from the card: who is signed in now, with a button on the right that
+// expands and collapses the account data
+async function loggedInNote($: EngineInterface, e: any) {
+  const { Box, Button } = $.ui.resolve(e);
+  const { header } = await buildHeader($, e)
+  const email = await read($, loginAtom)
+  const expanded = accountExpanded
+  return (
+    <Box key="logged-in-note" flexDirection="column" borderStyle="round" paddingX={1} gap="md">
+      <Box flexDirection="row">
+        {header} <Box marginLeft={1}> Now logged in as {email}</Box>
+        <Box flexGrow={1} />
+        <Button key="account-toggle" label={expanded ? 'Hide account' : 'Show account'} onPress={() => {
+          accountExpanded = !expanded
+          $.ui.invalidate('ui.render')
+        }} />
+      </Box>
+      {expanded ? accountDetails($, e) : null}
+    </Box>
+  )
 }
 
 async function welcome($: EngineInterface, e: any, id: string) {
@@ -63,15 +104,15 @@ async function welcome($: EngineInterface, e: any, id: string) {
 export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
-    await $.command.register({ name: 'sencha-build', description: 'run a Sencha app build in this folder' })
-    await $.command.register({ name: 'sencha-permission-test', description: 'permission test example' })
+    // await $.command.register({ name: 'sencha-hub', description: 'open the Sencha side pane' })
+    // await $.command.register({ name: 'sencha-build', description: 'run a Sencha app build in this folder' })
+    // await $.command.register({ name: 'sencha-permission-test', description: 'permission test example' })
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
-  on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: 'sencha-steps', args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('command.run', { command: 'sencha-build' }, async $ => commandBuild($)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('command.run', { command: 'sencha-permission-test' }, async ($, e, next) => commandPermissionTest($, e, next)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('command.run', { command: 'sencha-hub' }, async $ => $.command.run({ command: STEPS_PANE, args: '' })).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('command.run', { command: 'sencha-build' }, async $ => commandBuild($)).catch(($, e, next) => { doError($, e, next); return next(e) });
+  // on('command.run', { command: 'sencha-permission-test' }, async $ => commandPermissionTest($)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   // the folder the turn started in: a folder the turn creates is not the one it began in
   on('turn.start', async ($, e, next) => {
@@ -88,6 +129,7 @@ export const register: Register = on => {
       if (typeof stored === 'string') {
         const who = JSON.parse(stored) as SessionIdentity
         userEmail = who.email
+        suggestLoginEmail(userEmail)
         userName = who.name
         userGitName = who.gitname
         sessionLogged = true
@@ -99,6 +141,7 @@ export const register: Register = on => {
         const who = await logSessionStart($, surface)
         if (who) {
           userEmail = who.email
+          suggestLoginEmail(userEmail)
           userName = who.name
           userGitName = who.gitname
           sessionLogged = true
@@ -107,6 +150,10 @@ export const register: Register = on => {
           $.ui.invalidate('ui.render')
           if (surface === 'desktop') {
             await $.ui.place({ id: `${WELCOME}-1` })
+            // not signed in at the start of a new session: show the sign-in form in a card too
+            if ((await read($, loginAtom)) === '') {
+              await placePrompt($)
+            }
           }
           else if (surface === 'vscode') {
             $.ui.log(`Welcome ${who.email}`)
@@ -133,14 +180,18 @@ export const register: Register = on => {
     if (id.startsWith(`${WELCOME}-`)) {
       return welcome($, e, id)
     }
+    // one placed item for sign-in: the form while signed out, and the signed-in note once signed in
+    if (id.startsWith(`${LOGIN_PROMPT}-`)) {
+      return (await read($, loginAtom)) === '' ? loginPrompt($, e) : loggedInNote($, e)
+    }
     return next(e)
   })
-  on('ui.render', { component: 'Pane', requestId: HELP_PANE }, async ($, e, next) => renderHelpPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: LOGIN_PANE }, async ($, e, next) => renderLoginPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => renderFeedbackPane($, e, sessionIdentity())).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: ABOUT_PANE }, async ($, e, next) => renderAboutPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => renderUsagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => renderLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) });
-  on('ui.render', { component: 'Pane', requestId: FEEDBACK_PANE }, async ($, e, next) => renderFeedbackPane($, e, sessionIdentity())).catch(($, e, next) => { doError($, e, next); return next(e) })
-  on('ui.render', { component: 'Pane', requestId: LOGIN_PANE }, async ($, e, next) => renderLoginPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
-  on('ui.render', { component: 'Pane', requestId: SENCHA_LOG_PANE }, async ($, e, next) => renderSenchaLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: DEBUG_PANE }, async ($, e, next) => renderDebugPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     surface = e.surface
@@ -191,15 +242,20 @@ export const register: Register = on => {
     const current = (await read($, skillAtom)) ?? 'e';
     const skillOptions = await loadSkillOptions($);
     const commands = await registeredCommands($);
-    const hasSteps = commands.has('sencha-steps');
-    const hasTree = commands.has('sencha-tree');
+    const hasSteps = commands.has(STEPS_PANE);
+    const hasTree = commands.has(TREE_PANE);
     return (
       <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
-        <Box flexDirection="row">
+        <Box flexDirection="row" marginBottom={rowMarginBottom}>
           {header}
           {signedInAs !== ''
             ? <Box key="logged-in" marginLeft={1}><Text color="#22c55e">logged in</Text></Box>
             : <Box key="logged-in" marginLeft={1}><Text color="#f87171">not logged in</Text></Box>}
+          {signedInAs !== ''
+            ? <Box key="log-off-gap" marginLeft={0.5}>
+              <Button key="log-off" label="Log off" onPress={() => { closeHelp(); signOut($).catch(err => doError($, err)) }} />
+            </Box>
+            : null}
           <Box flexGrow={1} />
           <Box marginLeft={1}>
             <Box key="test-debug-gap" marginRight={0.5}>
@@ -220,7 +276,7 @@ export const register: Register = on => {
                 $.ui.open({ id: FEEDBACK_PANE, title: 'Feedback', focus: true, closeOnEscape: true }).catch(err => doError($, err))
               }} />)}
             </Box>
-            {tip('about', <Button key="help" label="about" onPress={() => { closeHelp(); $.ui.open({ id: HELP_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err)) }} />)}
+            {tip('about', <Button key="help" label="about" onPress={() => { closeHelp(); $.ui.open({ id: ABOUT_PANE, title: 'About Sencha', focus: true, closeOnEscape: true }).catch(err => doError($, err)) }} />)}
             {helpButton('about')}
             <Box key="tip-tooltips" flexDirection="row" marginLeft={0.5}>
               <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
@@ -254,8 +310,8 @@ export const register: Register = on => {
                 ? $.ui.log('Select a skill first')
                 : void (async () => {
                   // each plugin opens its own pane (the host refuses another plugin's pane id): Tree first, Steps second, then the skill
-                  await $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err))
-                  await $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err))
+                  await $.command.run({ command: TREE_PANE, args: '' }).catch(err => doError($, err))
+                  await $.command.run({ command: STEPS_PANE, args: '' }).catch(err => doError($, err))
                   await $.command.run({ command: current.replace(/^\//, ''), args: '' }).catch(err => doError($, err))
                 })()
             }} />)}
@@ -263,8 +319,11 @@ export const register: Register = on => {
           </Box>
         </Box>
         <Box flexDirection="row" gap={0.5} alignItems={e.surface === 'vscode' ? 'center' : undefined} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
-          {hasSteps && withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-steps', args: '' }).catch(err => doError($, err)) }} />)}
-          {hasTree && withHelp('tree', <Button key="sencha-tree" label="Tree" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-tree', args: '' }).catch(err => doError($, err)) }} />)}
+          {hasSteps && withHelp('steps', <Button key="open-sencha" label="Steps" onPress={() => { closeHelp(); $.command.run({ command: STEPS_PANE, args: '' }).catch(err => doError($, err)) }} />)}
+          {hasTree && withHelp('tree', <Button key={TREE_PANE} label="Tree" onPress={() => {
+            closeHelp();
+            $.command.run({ command: TREE_PANE, args: '' }).catch(err => doError($, err))
+          }} />)}
           {withHelp('usage', <Button key="usage" label="Usage" onPress={() => {
             closeHelp();
             openUsage($).catch(err => doError($, err))
@@ -274,9 +333,9 @@ export const register: Register = on => {
             closeHelp();
             $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
           }} />)}
-          <Button key="sencha-log-pane" label="Debug" onPress={() => {
+          <Button key="debug-pane" label="Debug" onPress={() => {
             closeHelp()
-            openSenchaLogPane($).catch(err => doError($, err))
+            openDebugPane($).catch(err => doError($, err))
           }} />
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
@@ -284,14 +343,21 @@ export const register: Register = on => {
         </Box>
         {/* the test row: the command test buttons, on their own line under the main row */}
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
-          {withHelp('build', <Button key="build" label="Build" onPress={() => {
+          {withHelp('build', <Button key="build" label="Build2" onPress={() => {
             closeHelp()
             $.ui.toast('Sencha app build running…')
-            $.command.run({ command: 'sencha-build', args: '' })
+            commandBuild($)
               .then((out: any) => $.ui.toast(String(out?.text ?? out)))
               .catch(err => { doError($, err); $.ui.toast(`Sencha app build failed: ${err?.message ?? String(err)}`) })
           }} />)}
-          {withHelp('permission-test', <Button key="permission-test" label="Permission test" onPress={() => { closeHelp(); $.command.run({ command: 'sencha-permission-test', args: '' }).catch(err => doError($, err)) }} />)}
+          {withHelp('permission-test', <Button key="permission-test" label="Permission test" onPress={() => {
+            closeHelp();
+            $.ui.toast('Permission Test running…')
+            commandPermissionTest($)
+              .then((out: any) => $.ui.toast(String(out?.text ?? out)))
+              .catch(err => { doError($, err); $.ui.toast(`Permission test failed: ${err?.message ?? String(err)}`) })
+            // $.command.run({ command: 'sencha-permission-test', args: '' }).catch(err => doError($, err))
+          }} />)}
           {withHelp('delete-v8', <Button key="delete-v8" label="delete v8 folder" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
           {withHelp('delete-everything', <Button key="delete-everything" label="Delete" onPress={async () => { closeHelp(); await deleteEverything($, turnFolder).catch(err => doError($, err)) }} />)}
           {withHelp('reload-plugin', <Button key="reload-plugin" label="/reload-plugins" onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}

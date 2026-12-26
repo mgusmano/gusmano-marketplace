@@ -3,8 +3,8 @@ import { doError } from '../../common'
 import { buildHeader } from './header'
 import { clearLog } from './debug'
 
-// the Sencha log side pane's id, opened from the Sencha log button
-export const SENCHA_LOG_PANE = 'sencha-log-tail'
+// the debug pane's id, opened from the Debug button
+export const DEBUG_PANE = 'sencha-debug-tail'
 
 // how many of the newest lines of sencha.log the pane shows
 const TAIL_LINES = 300
@@ -76,14 +76,14 @@ export function stopTail() {
   timer = null
 }
 
-// opens the Sencha log pane and starts following the log
-export async function openSenchaLogPane($: EngineInterface) {
-  await $.ui.open({ id: SENCHA_LOG_PANE, title: 'Debug', focus: true, closeOnEscape: true })
+// opens the debug pane and starts following the log
+export async function openDebugPane($: EngineInterface) {
+  await $.ui.open({ id: DEBUG_PANE, title: 'Debug', focus: true, closeOnEscape: true })
   startTail($)
 }
 
-// Renders the Sencha log pane: the Pause/Follow, Clear and close buttons, then the newest lines of the log.
-export async function renderSenchaLogPane($: EngineInterface, e: any) {
+// Renders the debug pane: the Pause/Follow, Clear and close buttons, then the newest lines of the log.
+export async function renderDebugPane($: EngineInterface, e: any) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
@@ -100,7 +100,7 @@ export async function renderSenchaLogPane($: EngineInterface, e: any) {
             .catch(err => doError($, err))
         }} />
         <Box flexGrow={1} />
-        <Button key="tail-close" label="close" onPress={() => { stopTail(); $.ui.close({ id: SENCHA_LOG_PANE }).catch(() => undefined) }} />
+        <Button key="tail-close" label="close" onPress={() => { stopTail(); $.ui.close({ id: DEBUG_PANE }).catch(() => undefined) }} />
       </Box>
       {tailText === ''
         ? <Box marginTop={1}><Text dimColor>{tailStatus}</Text></Box>

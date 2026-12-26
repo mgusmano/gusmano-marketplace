@@ -1,5 +1,5 @@
 // The about dialog: a pane opened from the header's about button, showing this description.
-export const HELP_PANE = 'sencha-help'
+export const ABOUT_PANE = 'sencha-about'
 
 // short hover and tap text for the header and prompt-row controls
 export const HELP_TEXT: Record<string, string> = {
@@ -21,7 +21,7 @@ export const HELP_TEXT: Record<string, string> = {
   'permission-test': 'Runs the Permission test command: asks you to confirm a test setting, then runs the check.',
 }
 
-export const HELP_MARKDOWN = `# Sencha
+export const ABOUT_MARKDOWN = `# Sencha
 
 Sencha is a Claude Code mod for Ext JS work. It adds a header above the prompt and a side pane that lists each step as it runs.
 
