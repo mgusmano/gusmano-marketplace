@@ -5,3 +5,7 @@ reext-tools.log
 
 # delete key for the sencha-hub Log pane
 .log-key
+
+# session logs can contain sign-in emails
+sencha.log
+**/sencha.log

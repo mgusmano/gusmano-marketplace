@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 import { doError } from '../../common'
 import { buildHeader } from './header'
-import { type LogRow, fetchLogRows, deleteAllLogRows } from './logApi'
+import { type LogRow, fetchLogRows } from './logApi'
 
 // the Log pane's id, opened from the Log button and closed from its close button
 export const LOG_PANE = 'sencha-log'
@@ -43,23 +43,6 @@ const LOG_COLUMNS: { key: keyof LogRow; width: number }[] = [
 ]
 const LOG_HEADERS: Record<keyof LogRow, string> = { id: 'ID', timestamp: 'Timestamp', email: 'Email', name: 'Name', gitname: 'Git name', feedback: 'Feedback' }
 
-// Deletes every row of the hub log after the user confirms, then reloads the pane.
-async function deleteLog($: EngineInterface) {
-  const answer = await $.ui.ask('Are you sure you want to delete every row in the log?', ['Delete', 'Cancel']).catch(() => undefined)
-  if (answer !== 'Delete') return
-  logStatus = 'Deleting…'
-  $.ui.invalidate('ui.render')
-  try {
-    const deleted = await deleteAllLogRows($)
-    logLines = []
-    logStatus = 'No log rows yet.'
-    $.ui.toast(`Log deleted (${deleted} rows)`)
-  } catch (err: any) {
-    logStatus = `Log could not be deleted: ${err?.message ?? String(err)}`
-  }
-  $.ui.invalidate('ui.render')
-}
-
 // Fetches the newest log rows from the hub Worker and redraws the Log pane.
 async function getLog($: EngineInterface) {
   logStatus = 'Loading…'
@@ -78,7 +61,7 @@ async function getLog($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
-// Renders the Log pane: the Get, Delete and close buttons, then the rows as a table (or the status text when there are none).
+// Renders the Log pane: the Get and close buttons, then the rows as a table (or the status text when there are none).
 export async function renderLogPane($: EngineInterface, e: any) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
@@ -89,7 +72,6 @@ export async function renderLogPane($: EngineInterface, e: any) {
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="log-get" label="Get" onPress={() => { getLog($).catch(err => doError($, err)) }} />
-        <Button key="log-delete" label="Delete" onPress={() => { deleteLog($).catch(err => doError($, err)) }} />
         <Box flexGrow={1} />
         <Button key="log-close" label="close" onPress={() => { $.ui.close({ id: LOG_PANE }).catch(() => undefined) }} />
       </Box>
@@ -98,7 +80,7 @@ export async function renderLogPane($: EngineInterface, e: any) {
         : (() => {
           const pages = logPages()
           const page = Math.min(logPage, pages.length - 1)
-          const rows = pages[page]
+          const rows = pages[page] ?? []
           return (
             <Box flexDirection="column" marginTop={1}>
               {pages.length > 1 && (

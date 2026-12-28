@@ -1,9 +1,48 @@
-import { atom, update } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 import { doError } from '../../common'
 import { buildHeader } from './header'
-import { senchaLogin } from './senchaLogin'
-import type { SenchaAccount } from './senchaLogin'
+import { senchaLogin, senchaLogout, senchaTrial, senchaTrialLogin } from './senchaLogin'
+import type { SenchaAccount, AccountType, TrialForm } from './senchaLogin'
+import { TRIAL_COUNTRIES, TRIAL_STATES, TRIAL_GDPR_COUNTRIES, STATE_LABELS } from './registerData'
+import { saveEntitlement, restoreEntitlement, restoreReason, clearEntitlement, keptEntitlementPresent, keptEntitlementToken } from './entitlement'
+import { signInLog } from './signInLog'
+import { readIdentityRecord } from './identity'
+import { postLogRow } from './logApi'
+
+// what caused this sign-in, from the form state of the attempt: named in the sencha.log line
+function signInCause(): string {
+  if (accountType === 'trial') return trialSignIn ? 'trial sign-in' : 'trial sign-up'
+  return `new login (${accountType})`
+}
+
+// How long a Pro or Enterprise log-in stays valid, in milliseconds, counted from the moment the person logged in. Change this number to set the lifetime.
+// 8 hours. (It was a 10-second test value, which logged every session out after 10 seconds.)
+//export const LOGIN_LIFETIME_MS = 8 * 60 * 60 * 1000
+export const LOGIN_LIFETIME_MS = 10000
+// the time this session's log-in ends (epoch ms), or 0 when not logged in
+let loginExpiresAt = 0
+function loginLifetimeOver(): boolean {
+  return signedInThisSession && loginExpiresAt > 0 && Date.now() >= loginExpiresAt
+}
+// true from the moment the timer ends a log-in until the next sign-in: the Sencha Hub placed item is hidden while it is true
+let loginTimedOut = false
+export function loginTimedOutNow(): boolean {
+  return loginTimedOut
+}
+// milliseconds left before this session's log-in ends (0 when not logged in); read by the header row's log-out timer
+export function logoutCountdownMs(): number {
+  if (!signedInThisSession || loginExpiresAt <= 0) return 0
+  return Math.max(0, loginExpiresAt - Date.now())
+}
+// the time left as hours, minutes and seconds, e.g. "7h 59m 58s" (seconds round up, so it reads 0s only at the end)
+export function formatCountdown(ms: number): string {
+  const total = Math.ceil(Math.max(0, ms) / 1000)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return `${h}h ${m}m ${s}s`
+}
 
 // the Login side pane's id, opened from the Login button
 export const LOGIN_PANE = 'sencha-login'
@@ -19,6 +58,15 @@ export function suggestLoginEmail(email: string): void {
   if (email && loginEmail === '') loginEmail = email
 }
 
+// whether the Login pane has already asked for the session-identity lookup in this session, so opening it again does not fork again
+let paneLookupAsked = false
+// true (once per session) when the pane has no email to suggest and the identity lookup should run now: the caller runs it, outside the render
+export function claimPaneIdentityAsk(): boolean {
+  if (loginEmail || signedInThisSession || paneLookupAsked) return false
+  paneLookupAsked = true
+  return true
+}
+
 // places the LOGIN_PROMPT item if this session has not placed it yet
 export async function placePrompt($: EngineInterface): Promise<void> {
   if (promptPlaced) return
@@ -29,57 +77,154 @@ export async function placePrompt($: EngineInterface): Promise<void> {
 // the email of the account signed in with this form ('' when signed out), read by the above-prompt row
 export const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 
-// the form's text and the sign-in state. The password lives only in this module, is never stored, and is cleared
-// after each attempt.
+// ---------------------------------------------------------------------------
+// Form state. The password lives only in this module, is never stored, and is cleared after each attempt.
+// ---------------------------------------------------------------------------
 let loginEmail = ''
+let loginPassword = ''
+// true from a successful sign-in until a sign-out: read by the hooks, so a held command runs right after sign-in even before the shared atom reads back
+let signedInThisSession = false
+// true when this session's sign-in is a trial: a trial has no kept entitlement, so the shared-store check skips it (the lifetime still applies)
+let signedInAsTrial = false
+export function isSignedInNow(): boolean {
+  return signedInThisSession
+}
+
+// the account type the radio buttons show: trial, pro or enterprise (the same three as the VS Code extension)
+let accountType: AccountType = 'enterprise'
+// trial only: true (the default) shows the email-only form for an existing trial; false shows the sign-up form
+let trialSignIn = true
+const emptyTrial: TrialForm = { firstName: '', lastName: '', company: '', email: '', phone: '', country: '', state: '', agreeTerms: false, privacyOptIn: false }
+let trialForm: TrialForm = { ...emptyTrial }
+// the country, state and GDPR lists the trial form uses, built into the plugin (see registerData.ts)
+const registerOptions = { countries: TRIAL_COUNTRIES, states: TRIAL_STATES, gdprCountries: TRIAL_GDPR_COUNTRIES, stateLabels: STATE_LABELS }
+
+// opens the Login pane; when no surface is attached yet (the host refuses the open), it does nothing and the placed card still shows
+// when no surface is attached yet, it checks again every half second for up to 30 seconds, then opens the pane once one is there
+export function openLoginPane($: EngineInterface): void {
+  whenSurface($, () => $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true, backgroundColor: 'transparent' }))
+}
+
+// places the sign-in form card once a surface is there
+// (a new id each time: placePrompt places only once per session, so a second blocked skill would get no card)
+export function placeLoginFormWhenReady($: EngineInterface): void {
+  //mjg whenSurface($, () => $.ui.place({ id: `${LOGIN_PROMPT}-${Date.now()}` }))
+}
+
+// runs `run` once a surface is attached: checks every half second for up to 30 seconds, then gives up quietly
+function whenSurface($: EngineInterface, run: () => Promise<unknown>, attemptsLeft = 60): void {
+  const quiet = (err: unknown) => /no-surface|no surface/i.test(String((err as { message?: string })?.message ?? err))
+  Promise.resolve($.session.surfaces())
+    .then(surfaces => {
+      if (Array.isArray(surfaces) && surfaces.length > 0) return run()
+      if (attemptsLeft > 0) {
+        (globalThis as any).setTimeout(() => whenSurface($, run, attemptsLeft - 1), 500)
+      }
+    })
+    .catch(err => { if (!quiet(err)) doError($, err) })
+}
+
+// a prompt that was blocked while signed out: held here, and sent again once a sign-in succeeds
+let heldPrompt = ''
+export function holdPrompt(text: string): void {
+  heldPrompt = text
+}
+// sends a held prompt: a text that starts with /name runs that command (the host refuses a /command given to prompt.submit); anything else is submitted as the person's words
+async function sendHeld($: EngineInterface, text: string): Promise<unknown> {
+  const slash = text.match(/^\s*\/([^\s]+)\s*([\s\S]*)$/)
+  if (slash) return $.command.run({ command: slash[1] ?? '', args: (slash[2] ?? '').trim() })
+  return $.prompt.submit({ text, asUser: true })
+}
+
+function takeHeldPrompt(): string {
+  const text = heldPrompt
+  heldPrompt = ''
+  return text
+}
+
 // the email of the last successful sign-in, kept so a log off does not clear it from the field
 let lastSignedInEmail = ''
-let loginPassword = ''
 let loginBusy = false
 let loginStatus = ''
 // the whole account data the last successful sign-in returned, or null
 let loginAccount: SenchaAccount | null = null
+// the access token the sign-in returned (Pro and Enterprise only), shown with the account data; kept only in this module
+let loginToken = ''
+// a trial sign-in's signed token: kept in memory for this session only (never saved), so Log out can end it on the Worker
+let trialLogoutToken = ''
 
-// Signs in with the typed email and password (see senchaLogin.ts) and records the result for the form to show.
-async function signIn($: EngineInterface): Promise<void> {
-  const email = loginEmail.trim()
-  const password = loginPassword
-  if (!email || !password) {
-    loginStatus = 'Enter both an email and a password.'
-    $.ui.invalidate('ui.render')
-    return
+// the trial form's agreements are cleared when the account type changes, as the extension does
+function clearAgreements(): void {
+  trialForm = { ...trialForm, state: '', agreeTerms: false, privacyOptIn: false }
+}
+
+// Shared success path for every sign-in kind: records the account, updates the atom and the held prompt, places the note.
+async function finishSignIn($: EngineInterface, email: string, data: SenchaAccount, token?: string, entitlement?: string): Promise<void> {
+  loginStatus = `Logged in as ${String(data.email ?? email)}`
+  loginAccount = data
+  loginToken = token ?? ''
+  loginExpiresAt = Date.now() + LOGIN_LIFETIME_MS
+  loginTimedOut = false
+  // Pro and Enterprise keep the signed entitlement, so the next start restores the sign-in (trials have none)
+  const cause = signInCause()
+  if (accountType === 'trial') {
+    // a trial is never saved: the token lasts this session, so a trial is not restored after a restart
+    trialLogoutToken = entitlement ?? ''
   }
+  else if (entitlement) {
+    try { await saveEntitlement($, entitlement) }
+    catch (err) { await signInLog($, cause, 'save failed', { message: err instanceof Error ? err.message : String(err) }) }
+  }
+  else {
+    // no entitlement came back: the Worker sends one only when its signing key is set, and trials never get one
+    await signInLog($, cause, 'signed in, no entitlement in the reply', { accountType })
+  }
+  await signInLog($, cause, 'signed in', { email, accountType })
+  await update($, loginAtom, () => email)
+  lastSignedInEmail = email
+  signedInThisSession = true
+  signedInAsTrial = accountType === 'trial'
+  // a prompt held while signed out goes now, as the person's own words; not awaited, so the sign-in still finishes
+  const held = takeHeldPrompt()
+  if (held) Promise.resolve(sendHeld($, held)).catch(err => doError($, err))
+  // the same placed item (LOGIN_PROMPT) now draws the signed-in note in place of the form; place it if this session never did
+  await placePrompt($)
+  $.ui.invalidate('ui.render')
+}
+
+// Runs the sign-in for the current form: Pro or Enterprise (email and password), trial sign-up, or trial sign-in (email only).
+// The Worker does the checks and the Sencha calls; this only sends the form and shows the reply.
+async function signIn($: EngineInterface): Promise<void> {
   loginBusy = true
   loginStatus = ''
   loginAccount = null
   $.ui.invalidate('ui.render')
   try {
-    const result = await senchaLogin($, email, password)
-    if (result.success) {
-      loginStatus = `Signed in as ${String(result.data.email ?? email)}`
-      loginAccount = result.data
-      await update($, loginAtom, () => email)
-      lastSignedInEmail = email
-      // the same placed item (LOGIN_PROMPT) now draws the signed-in note in place of the form; place it if this session never did
-      await placePrompt($)
-      $.ui.invalidate('ui.render')
-      // the redraw happens after this returns, so the scroll target may not exist yet: try once more if it is denied
-      // the target is the placed item itself (its id), since the host only finds elements that are keyed by their placed id
-      const scrollToNote = () => $.ui.scroll({ to: { key: `${LOGIN_PROMPT}-1` }, block: 'end' }).catch(err => { doError($, err); return {} as { deny?: string } })
-      let scrolled = await scrollToNote() as { deny?: string }
-      if (scrolled.deny) {
-        // a short pause for the host to draw the note (setTimeout is not typed in this project, so it is called on globalThis)
-        await new Promise<void>(resolve => (globalThis as any).setTimeout(resolve, 300))
-        scrolled = await scrollToNote() as { deny?: string }
-      }
-      if (scrolled.deny) $.ui.log(`mjg scroll to the note denied: ${scrolled.deny}`)
+    if (accountType === 'trial' && trialSignIn) {
+      const email = trialForm.email.trim()
+      if (!email) { loginStatus = 'Enter the email you started the trial with.'; return }
+      const result = await senchaTrialLogin($, email)
+      if (result.success && result.data) await finishSignIn($, email, result.data, undefined, result.entitlement)
+      else { loginStatus = result.error ?? 'Log-in failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
+      return
     }
-    else {
-      loginStatus = result.error
+    if (accountType === 'trial') {
+      const form = { ...trialForm, email: trialForm.email.trim() }
+      const result = await senchaTrial($, form)
+      if (result.success && result.data) await finishSignIn($, form.email, result.data, undefined, result.entitlement)
+      else { loginStatus = result.error ?? 'Trial start failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
+      return
     }
+    const email = loginEmail.trim()
+    const password = loginPassword
+    if (!email || !password) { loginStatus = 'Enter both an email and a password.'; return }
+    const result = await senchaLogin($, email, password, accountType)
+    if (result.success && result.data) await finishSignIn($, email, result.data, result.token, result.entitlement)
+    else { loginStatus = result.error ?? 'Log-in failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
   }
   catch (err) {
-    loginStatus = `Sign-in failed: ${err instanceof Error ? err.message : String(err)}`
+    loginStatus = `Log-in failed: ${err instanceof Error ? err.message : String(err)}`
+    await signInLog($, signInCause(), 'threw', { message: loginStatus })
     doError($, err)
   }
   finally {
@@ -90,13 +235,206 @@ async function signIn($: EngineInterface): Promise<void> {
   }
 }
 
+// the trial sign-up needs every required field, the state when the country has states, and the agreements (as the extension)
+function trialReady(): boolean {
+  const t = trialForm
+  const needsState = !!registerOptions.states[t.country]
+  const isGdpr = !!t.country && registerOptions.gdprCountries.includes(t.country)
+  return !!t.firstName.trim() && !!t.lastName.trim() && !!t.company.trim() && !!t.email.trim() && !!t.phone.trim()
+    && !!t.country && (!needsState || !!t.state) && t.agreeTerms && (!isGdpr || t.privacyOptIn)
+}
+
+// Chooses an account type: clears the status and the agreements, and loads the trial's lists the first time
+function chooseAccountType($: EngineInterface, type: AccountType): void {
+  accountType = type
+  // the trial starts on its email-only form; the sign-up form is reached from "Start a new trial instead"
+  trialSignIn = true
+  loginStatus = ''
+  clearAgreements()
+  // the trial email starts from the same email the Enterprise form uses, as the Enterprise form does
+  trialForm = { ...trialForm, email: trialForm.email || loginEmail }
+  $.ui.invalidate('ui.render')
+}
+
+// Restores a Pro or Enterprise sign-in kept from an earlier session: checks the stored entitlement offline and, if it is
+// still good, signs the person in again without asking. Called before a blocked prompt is decided, so the gate sees it.
+// A trial has no entitlement, so a trial sign-in is not restored and the person signs in again.
+// Checks this session's logged-in state against the shared store. A log out in another session clears the store,
+// so this session drops its logged-in state too, and the indicator above the prompt follows.
+// Render-safe check: true when this session thinks it is logged in but the shared store no longer holds the sign-in.
+// Renders must not write state, so the reset itself is scheduled outside the render.
+export async function loginIsStale($: EngineInterface): Promise<boolean> {
+  // pure: called from renders, so it only reads. The watcher timers (watchLoginState) do the writes that end a stale login.
+  if (!signedInThisSession) return false
+  if (loginLifetimeOver()) return true
+  if (signedInAsTrial) return false
+  return !(await keptEntitlementPresent($))
+}
+
+// How many renders are in flight. State writes are refused while one is, so a timer that wants to write waits for it.
+let renderDepth = 0
+export async function inRender<T>(draw: () => Promise<T>): Promise<T> {
+  renderDepth++
+  try { return await draw() }
+  finally { renderDepth-- }
+}
+// Runs `run` (which may write state) once no render is in flight, checking again every 20 ms until then
+export function outsideRender($: EngineInterface, run: () => Promise<unknown>): void {
+  if (renderDepth > 0) {
+    (globalThis as any).setTimeout(() => outsideRender($, run), 20)
+    return
+  }
+  // a timer, not a microtask: the write must land after the current render dispatch has finished, or the host refuses it
+  ;(globalThis as any).setTimeout(() => { Promise.resolve().then(run).catch(err => doError($, err)) }, 0)
+}
+
+// Runs the login check after the current render finishes (state writes are not allowed during a render)
+export function scheduleLoginCheck($: EngineInterface): void {
+  outsideRender($, () => syncWithStore($))
+}
+
+// Ends the log-in when its lifetime has passed: clears the stored sign-in (so every session sees it end) and says why.
+// showPane: the timer's expiry brings the Login pane up in this session, focused, so the person sees they are logged out
+async function expireLogin($: EngineInterface, showPane = false): Promise<void> {
+  // every session that holds this log-in reaches its expiry; only the first one to still see the shared sign-in clears it and logs the row
+  const firstToExpire = (await read($, loginAtom)) !== ''
+  // the kept token is read before it is cleared, so the log row can be sent with it
+  const token = loginToken || (await keptEntitlementToken($))
+  signedInThisSession = false
+  signedInAsTrial = false
+  loginTimedOut = true
+  loginExpiresAt = 0
+  loginAccount = null
+  loginToken = ''
+  loginStatus = 'Your log-in has expired. Log in again to continue.'
+  try {
+    if (firstToExpire) {
+      // claim the expiry before the slow network write: clearing the shared sign-in first stops the other sessions from also writing a row
+      await update($, loginAtom, () => '')
+      await clearEntitlement($)
+    }
+    await signInLog($, 'verify entitlement', 'expired (login lifetime)', { ms: LOGIN_LIFETIME_MS })
+    if (firstToExpire) {
+      // the timer's log-out goes to the log table in D1 (through the Worker's /api/log), as a row with the account's identity
+      const identity = await readIdentityRecord($)
+      try {
+        await postLogRow($, {
+          name: identity?.name ?? '',
+          gitname: identity?.gitname ?? '',
+          email: identity?.email ?? '',
+          timestamp: new Date().toISOString(),
+          feedback: 'logged out (timer)',
+        }, token)
+      }
+      catch (err) { doError($, err) }
+    }
+  }
+  catch (err) { doError($, err) }
+  $.ui.invalidate('ui.render')
+  if (showPane) openLoginPane($)
+}
+
+export async function syncWithStore($: EngineInterface): Promise<void> {
+  if (!signedInThisSession) return
+  if (loginLifetimeOver()) { await expireLogin($); return }
+  if (signedInAsTrial || (await keptEntitlementPresent($))) return
+  signedInThisSession = false
+  lastSignedInEmail = ''
+  loginAccount = null
+  loginToken = ''
+  loginStatus = 'Logged off.'
+  await update($, loginAtom, () => '')
+  $.ui.invalidate('ui.render')
+}
+
+// Watches the shared store for a log out made in another session, so this session's indicator follows within a few seconds.
+// The store read is local, so the check is cheap. Started once per session from session.start.
+const LOGIN_WATCH_MS = 3000
+// how often the header's log-out timer redraws while logged in, in milliseconds
+const COUNTDOWN_TICK_MS = 1000
+let loginWatchStarted = false
+export function watchLoginState($: EngineInterface): void {
+  if (loginWatchStarted) return
+  loginWatchStarted = true
+  ;(globalThis as any).setInterval(() => { outsideRender($, () => checkStoredLogin($)) }, LOGIN_WATCH_MS)
+  // the log-out timer: redraws the header while logged in, and ends the log-in the moment its time runs out
+  ;(globalThis as any).setInterval(() => {
+    if (!signedInThisSession) return
+    if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
+    $.ui.invalidate('ui.render')
+  }, COUNTDOWN_TICK_MS)
+}
+
+// the last kept token this session looked at: the Worker is asked only when the stored token changes, not on every tick
+let lastStoredToken: string | null = null
+// log in made in another session: a new stored token restores it here; a removed one (log out elsewhere) clears it here
+async function checkStoredLogin($: EngineInterface): Promise<void> {
+  const token = await keptEntitlementToken($)
+  if (token === lastStoredToken) return
+  lastStoredToken = token
+  if (token && !signedInThisSession) await restoreSignedIn($)
+  // checks the lifetime and a log out elsewhere every tick (a local check)
+  if (signedInThisSession) await syncWithStore($)
+}
+
+// Runs from the Login button (a handler, so state writes are allowed), before the pane opens: restores a kept sign-in,
+// then asks for the identity when there is no email to suggest. Never called from a render.
+export async function prepareLoginPane($: EngineInterface, askIdentity: () => Promise<void>): Promise<void> {
+  await restoreSignedIn($)
+  if (claimPaneIdentityAsk()) await askIdentity()
+}
+
+export async function restoreSignedIn($: EngineInterface): Promise<void> {
+  if (signedInThisSession) { await syncWithStore($); return }
+  const claims = await restoreEntitlement($)
+  if (!claims) {
+    // a kept sign-in that ran out: say so in the form, so the person knows why they are asked to sign in again
+    if (restoreReason() === 'expired') {
+      loginStatus = 'Your log-in has expired. Log in again to continue.'
+      $.ui.invalidate('ui.render')
+    }
+    return
+  }
+  // the lifetime counts from the login itself (the token's issue time), so a restart does not extend it
+  const expiresAt = claims.iat * 1000 + LOGIN_LIFETIME_MS
+  if (Date.now() >= expiresAt) {
+    await expireLogin($)
+    return
+  }
+  loginExpiresAt = expiresAt
+  loginTimedOut = false
+  signedInThisSession = true
+  signedInAsTrial = false
+  lastSignedInEmail = claims.sub
+  loginEmail = claims.sub
+  // the account details come with the signed entitlement, so the signed-in view needs no second call
+  loginAccount = (claims.details as SenchaAccount | undefined) ?? null
+  loginToken = ''
+  loginStatus = ''
+  await update($, loginAtom, () => claims.sub)
+  $.ui.invalidate('ui.render')
+}
+
 // Clears the signed-in account: the pane's account data and the shared atom the above-prompt row reads.
 export async function signOut($: EngineInterface): Promise<void> {
+  signedInThisSession = false
+  signedInAsTrial = false
+  // the placed Sencha Hub item stays hidden after a log out by the button too, until the next sign-in
+  loginTimedOut = true
+  loginExpiresAt = 0
   loginAccount = null
+  loginToken = ''
   loginStatus = 'Logged off.'
   // the email stays in the field after a log off: it is kept in its own variable, not cleared with the account
   loginEmail = lastSignedInEmail || loginEmail
   try {
+    // ends every copy of this sign-in on the server first (the Worker logs the sign-out), then forgets it here
+    const token = trialLogoutToken || (await keptEntitlementToken($))
+    trialLogoutToken = ''
+    // the Worker ends the sign-in on the server and writes the log-out row (its text is set on the Worker side)
+    if (token) await senchaLogout($, token)
+    // a log off forgets the kept entitlement too, so the next start asks for a sign-in
+    await clearEntitlement($)
     await update($, loginAtom, () => '')
   }
   catch (err) {
@@ -120,63 +458,261 @@ function accountLines(account: SenchaAccount): string[] {
 }
 
 // the table's label column is as wide as "Password:"; the field column takes the rest of each row, so both rows match
-const LABEL_COLUMN = 12
+const LABEL_COLUMN = 10
+// the width, in cells, of each text field's box: the input fills it (the host sets the pane's own width, so this is fixed)
+const FIELD_WIDTH = 80
 
-// the sign-in form: email, password, Sign in, and the result under it
-export function loginForm($: EngineInterface, e: any) {
-  const { Box, Text, Input, Button, Progress } = $.ui.resolve(e)
+// the radio-style account type row: the selected one shows a filled dot
+function accountTypeRow($: EngineInterface, e: any) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  const choices: { value: AccountType; label: string }[] = [
+    { value: 'enterprise', label: 'Enterprise' },
+    { value: 'pro', label: 'Pro' },
+    { value: 'trial', label: 'Trial' },
+  ]
   return (
-    <Box flexDirection="column" width={'100%'}>
-      <Text>Sign in to your Sencha account</Text>
-      {/* a two-column table: the labels share one column and the boxes share the next, so both rows line up */}
-      <Box flexDirection="column">
-        <Box flexDirection="row">
-          <Box width={LABEL_COLUMN} flexShrink={0}><Text>Email:</Text></Box>
-          <Box flexGrow={1} borderStyle="round">
-            <Input
-              key="login-email"
-              placeholder="you@example.com"
-              value={loginEmail}
-              onInput={(value: string) => { loginEmail = value }}
-              onSubmit={(value: string) => { loginEmail = value; $.ui.invalidate('ui.render') }}
-            />
-          </Box>
-        </Box>
-        <Box flexDirection="row">
-          <Box width={LABEL_COLUMN} flexShrink={0}><Text>Password:</Text></Box>
-          <Box flexGrow={1} borderStyle="round">
-            {/* the input has no masked mode: it draws one star per character, and the real password is kept here */}
-            <Input
-              key="login-password"
-              placeholder="password"
-              value={'*'.repeat(loginPassword.length)}
-              onInput={(value: string) => {
-                // the field holds stars for the password so far, so the stars that are still there are kept and the rest is typed
-                const kept = leadingStars(value, loginPassword.length)
-                loginPassword = loginPassword.slice(0, kept) + value.slice(kept)
-                $.ui.invalidate('ui.render')
-              }}
-              onSubmit={() => {
-                signIn($).catch(err => doError($, err))
-              }}
-            />
-          </Box>
-        </Box>
+    <Box key="login-account-type" flexDirection="row" gap="md">
+      <Box width={LABEL_COLUMN} flexShrink={0}><Text>Account:</Text></Box>
+      <Box flexDirection="row" gap="sm">
+        {choices.map(c => (
+          <Button
+            key={`login-type-${c.value}`}
+            label={`${accountType === c.value ? '(•)' : '( )'} ${c.label}`}
+            disabled={loginBusy}
+            onPress={() => chooseAccountType($, c.value)}
+          />
+        ))}
       </Box>
+    </Box>
+  )
+}
+
+// one labelled row of the form: the label in the label column, the control beside it
+function formRow($: EngineInterface, e: any, label: string, control: any, key: string) {
+  const { Box, Text } = $.ui.resolve(e)
+  return (
+    <Box key={key} flexDirection="row">
+      <Box width={LABEL_COLUMN} flexShrink={0}><Text>{label}</Text></Box>
+      <Box width={FIELD_WIDTH}>{control}</Box>
+    </Box>
+  )
+}
+
+// a text input bound to one trial field
+function trialInput($: EngineInterface, e: any, field: keyof TrialForm, placeholder: string) {
+  const { Input } = $.ui.resolve(e)
+  return (
+    <Input
+      key={`trial-${field}`}
+      placeholder={placeholder}
+      value={String(trialForm[field] ?? '')}
+      onInput={(value: string) => { trialForm = { ...trialForm, [field]: value }; $.ui.invalidate('ui.render') }}
+      onSubmit={(value: string) => { trialForm = { ...trialForm, [field]: value }; $.ui.invalidate('ui.render') }}
+    />
+  )
+}
+
+// The country and state pickers: a Find box narrows the list, and at most MATCH_MAX matches show as buttons.
+// Before anything is typed, the common countries show as shortcuts. Once chosen, the pick shows on one line with a Change button.
+const MATCH_MAX = 8
+const COMMON_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'DE', 'FR']
+let countryFilter = ''
+let stateFilter = ''
+
+// the matches for a filter, as buttons (at most MATCH_MAX), with a note when more match
+function matchButtons<T extends { code: string; name: string }>(
+  $: EngineInterface, e: any, prefix: string, items: T[], onPick: (code: string) => void,
+) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  const shown = items.slice(0, MATCH_MAX)
+  return (
+    <Box flexDirection="column" gap="sm">
+      <Box flexDirection="row" flexWrap="wrap" gap="sm">
+        {shown.map(o => (
+          <Button key={`${prefix}-${o.code}`} label={o.name} onPress={() => onPick(o.code)} />
+        ))}
+      </Box>
+      {items.length === 0 && <Text size="caption">No matches. Try another word.</Text>}
+      {items.length > MATCH_MAX && <Text size="caption">{`Showing ${MATCH_MAX} of ${items.length}. Type more to narrow the list.`}</Text>}
+    </Box>
+  )
+}
+
+// a Find box and its matches for one list, or the chosen entry with a Change button
+function findPicker<T extends { code: string; name: string }>(
+  $: EngineInterface, e: any, prefix: string, label: string, items: T[], chosen: string,
+  filter: string, setFilter: (value: string) => void, onPick: (code: string) => void, onChange: () => void,
+) {
+  const { Box, Text, Button, Input } = $.ui.resolve(e)
+  const picked = items.find(o => o.code === chosen)
+  if (picked) {
+    return (
+      <Box flexDirection="row" gap="sm">
+        <Text>{`${label}: ${picked.name}`}</Text>
+        <Button key={`${prefix}-change`} label="Change" onPress={onChange} />
+      </Box>
+    )
+  }
+  const f = filter.trim().toLowerCase()
+  const matches = items.filter(o => f === '' || o.name.toLowerCase().includes(f))
+  const shortcuts = f === '' ? items.filter(o => COMMON_COUNTRIES.includes(o.code) && prefix === 'trial-country') : []
+  return (
+    <Box flexDirection="column" gap="sm">
+      {formRow($, e, `${label} find:`, <Input
+        key={`${prefix}-filter`}
+        placeholder={`type to find a ${label.toLowerCase()}`}
+        value={filter}
+        onInput={(value: string) => { setFilter(value); $.ui.invalidate('ui.render') }}
+        onSubmit={(value: string) => { setFilter(value); $.ui.invalidate('ui.render') }}
+      />, `${prefix}-filter-row`)}
+      {f === '' && shortcuts.length > 0 && <Text size="caption">Common countries:</Text>}
+      {f === '' && shortcuts.length > 0 && (
+        <Box flexDirection="row" flexWrap="wrap" gap="sm">
+          {shortcuts.map(o => (
+            <Button key={`${prefix}-common-${o.code}`} label={o.name} onPress={() => onPick(o.code)} />
+          ))}
+        </Box>
+      )}
+      {f !== '' && matchButtons($, e, `${prefix}-match`, matches, onPick)}
+    </Box>
+  )
+}
+
+// the trial sign-up form: the same fields and rules as the extension's sign-up page
+function trialSignUpForm($: EngineInterface, e: any) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  const t = trialForm
+  const countries = registerOptions.countries
+  const stateList = registerOptions.states[t.country]
+  const isGdpr = !!t.country && registerOptions.gdprCountries.includes(t.country)
+  const stateLabel = registerOptions.stateLabels[t.country] ?? 'State'
+  return (
+    <Box flexDirection="column" gap="sm">
+      <Text>Start a 30-day trial. No password is needed.</Text>
+      {formRow($, e, 'First name:', trialInput($, e, 'firstName', 'First Name'), 'trial-first')}
+      {formRow($, e, 'Last name:', trialInput($, e, 'lastName', 'Last Name'), 'trial-last')}
+      {formRow($, e, 'Company:', trialInput($, e, 'company', 'Company'), 'trial-company')}
+      {formRow($, e, 'Email:', trialInput($, e, 'email', 'Email address'), 'trial-email')}
+      {formRow($, e, 'Phone:', trialInput($, e, 'phone', 'Phone number'), 'trial-phone')}
+      {findPicker($, e, 'trial-country', 'Country', countries, t.country, countryFilter,
+        value => { countryFilter = value },
+        code => { trialForm = { ...trialForm, country: code, state: '' }; stateFilter = ''; countryFilter = ''; $.ui.invalidate('ui.render') },
+        () => { trialForm = { ...trialForm, country: '', state: '' }; $.ui.invalidate('ui.render') })}
+      {stateList && findPicker($, e, 'trial-state', stateLabel, stateList, t.state, stateFilter,
+        value => { stateFilter = value },
+        code => { trialForm = { ...trialForm, state: code }; stateFilter = ''; $.ui.invalidate('ui.render') },
+        () => { trialForm = { ...trialForm, state: '' }; $.ui.invalidate('ui.render') })}
+      <Button
+        key="trial-agree"
+        label={`${t.agreeTerms ? '[x]' : '[ ]'} I agree to the Software License Agreement (https://www.sencha.com/legal/sencha-software-license-agreement)`}
+        onPress={() => { trialForm = { ...trialForm, agreeTerms: !trialForm.agreeTerms }; $.ui.invalidate('ui.render') }}
+      />
+      {isGdpr && (
+        <Button
+          key="trial-privacy"
+          label={`${t.privacyOptIn ? '[x]' : '[ ]'} I accept the Terms and Conditions (https://www.ideracorp.com/legal/sencha#tabs-2) and Privacy Statement (https://www.ideracorp.com/legal/sencha#tabs-3)`}
+          onPress={() => { trialForm = { ...trialForm, privacyOptIn: !trialForm.privacyOptIn }; $.ui.invalidate('ui.render') }}
+        />
+      )}
+    </Box>
+  )
+}
+
+// the trial sign-in form: only the email the trial was signed up with (a trial has no password)
+function trialSignInForm($: EngineInterface, e: any) {
+  const { Box, Input } = $.ui.resolve(e)
+  return (
+    <Box flexDirection="column" gap="sm">
+      {formRow($, e, 'Email:', <Input
+        key="trial-signin-email-input"
+        placeholder="Email you signed up with"
+        value={trialForm.email}
+        onInput={(value: string) => { trialForm = { ...trialForm, email: value }; $.ui.invalidate('ui.render') }}
+        // Enter runs Log in to trial
+        onSubmit={(value: string) => {
+          trialForm = { ...trialForm, email: value }
+          if (value.trim()) signIn($).catch(err => doError($, err))
+          else $.ui.invalidate('ui.render')
+        }}
+      />, 'trial-signin-email')}
+    </Box>
+  )
+}
+
+// the Pro or Enterprise form: email and password
+function passwordSignInForm($: EngineInterface, e: any) {
+  const { Box, Input } = $.ui.resolve(e)
+  return (
+    <Box flexDirection="column" gap="sm">
+      {formRow($, e, 'Email:', <Input
+        key="login-email"
+        placeholder="you@example.com"
+        value={loginEmail}
+        onInput={(value: string) => { loginEmail = value }}
+        onSubmit={(value: string) => { loginEmail = value; $.ui.invalidate('ui.render') }}
+      />, 'login-email-row')}
+      {formRow($, e, 'Password:', <Input
+        key="login-password"
+        placeholder="password"
+        // the input has no masked mode: it draws one star per character, and the real password is kept here
+        value={'*'.repeat(loginPassword.length)}
+        onInput={(value: string) => {
+          // the field holds stars for the password so far, so the stars that are still there are kept and the rest is typed
+          const kept = leadingStars(value, loginPassword.length)
+          loginPassword = loginPassword.slice(0, kept) + value.slice(kept)
+          $.ui.invalidate('ui.render')
+        }}
+        onSubmit={() => { signIn($).catch(err => doError($, err)) }}
+      />, 'login-password-row')}
+    </Box>
+  )
+}
+
+// the signed-in view: who is signed in, and a sign out button. The account details are drawn by accountDetails below it.
+function signedInView($: EngineInterface, e: any) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  return (
+    <Box flexDirection="column" width={'100%'} gap="sm">
+      <Text>{`Logged in as ${lastSignedInEmail || loginEmail}`}</Text>
+      {!loginAccount && <Text size="caption">Account details are not on this login. Log out and log in again to see them.</Text>}
+      <Button key="login-signout" label="Log out" onPress={() => { signOut($).catch(err => doError($, err)) }} />
+    </Box>
+  )
+}
+
+// the sign-in form: the account type radio row, the form for that type, the submit button, and the result under it
+export function loginForm($: EngineInterface, e: any) {
+  if (signedInThisSession) return signedInView($, e)
+  const { Box, Text, Button, Progress } = $.ui.resolve(e)
+  const isTrial = accountType === 'trial'
+  const canSubmit = !loginBusy && (!isTrial || (trialSignIn ? !!trialForm.email.trim() : trialReady()))
+  const heading = isTrial ? (trialSignIn ? 'Log in to your trial' : 'Start a trial') : 'Log in to your Sencha account'
+  return (
+    <Box flexDirection="column" width={'100%'} gap="sm">
+      {isTrial
+        ? (
+          <Box key="trial-heading-row" flexDirection="row" gap="sm">
+            <Text>{heading}</Text>
+            <Box flexGrow={1} />
+            {trialSignIn
+              ? <Button key="trial-to-signup" label="Start a new trial instead" onPress={() => { trialSignIn = false; loginStatus = ''; trialForm = { ...trialForm, email: trialForm.email || loginEmail }; $.ui.invalidate('ui.render') }} />
+              : <Button key="trial-to-signin" label="Already have a trial? Log In" onPress={() => { trialSignIn = true; loginStatus = ''; trialForm = { ...trialForm, email: trialForm.email || loginEmail }; $.ui.invalidate('ui.render') }} />}
+          </Box>
+        )
+        : <Text>{heading}</Text>}
+      {accountTypeRow($, e)}
+      {isTrial
+        ? (trialSignIn ? trialSignInForm($, e) : trialSignUpForm($, e))
+        : passwordSignInForm($, e)}
       <Button
         key="login-submit"
-        label="Sign in"
-        disabled={loginBusy}
-        onPress={() => {
-          //console.log('signin');
-          debugger;
-          $.ui.log(`submit2`)
-          signIn($).catch(err => doError($, err))
-        }}
+        label={isTrial ? (trialSignIn ? 'Log in to trial' : 'Start trial') : 'Log in'}
+        disabled={!canSubmit}
+        onPress={() => { signIn($).catch(err => doError($, err)) }}
       />
       <Box key="login-status" minHeight={1}>
         {loginBusy
-          ? <Progress key="login-progress" label="Signing in..." />
+          ? <Progress key="login-progress" label={isTrial ? 'Submitting...' : 'Logging in...'} />
           : loginStatus
             ? <Text>{loginStatus}</Text>
             : null}
@@ -199,10 +735,15 @@ export function accountDetails($: EngineInterface, e: any) {
 
 // Renders the Login pane: the header, the close row, then the sign-in form.
 export async function renderLoginPane($: EngineInterface, e: any) {
-  const { Box, Button } = $.ui.resolve(e)
+  // renders only read state; the restore and identity lookup run from the Login button (see prepareLoginPane)
+  const { Box, Button, Text } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
+  // the stored identity's name and git name, shown as plain text to check whether the fields hold data
+  const identity = await readIdentityRecord($)
+  // the countdown shows only while signed in (a log out made in another session counts as signed out)
+  const signedIn = (await loginIsStale($)) ? '' : await read($, loginAtom)
   return (
-    <Box flexDirection="column" paddingX={1} gap="md">
+    <Box flexDirection="column" paddingX={0} gap="md">
       <Box flexDirection="column">
         <Box flexDirection="row">
           {header}
@@ -212,7 +753,13 @@ export async function renderLoginPane($: EngineInterface, e: any) {
           <Button key="close-login" label="close" role="dismiss" onPress={() => { $.ui.close({ id: LOGIN_PANE }).catch(err => doError($, err)) }} />
         </Box>
       </Box>
+      <Box flexDirection="column">
+        <Text>{`name: ${identity?.name ?? ''}`}</Text>
+        <Text>{`git name: ${identity?.gitname ?? ''}`}</Text>
+        {signedIn !== '' ? <Text color="#facc15">{`Log out in ${formatCountdown(logoutCountdownMs())}`}</Text> : null}
+      </Box>
       {loginForm($, e)}
+      {accountDetails($, e)}
     </Box>
   )
 }

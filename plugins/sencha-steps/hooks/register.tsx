@@ -2,6 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register, UiLogOptions, UiLogSink } from 'claude-code'
 // the Steps pane's own tooltips switch (its "? on" button). Steps owns this atom, so only Steps writes it.
 const tooltipsAtom = atom({ plugin: 'sencha-steps', key: 'tooltips' } as const, true as boolean)
+// the email of the account signed in from sencha-hub's Login pane ('' when signed out): read only, never written here
+const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 import {
   clearAll,
   appendLines,
@@ -95,10 +97,13 @@ export const register: Register = on => {
   on('command.run', { command: 'sencha-steps' }, async $ => commandSteps($)).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('prompt.submit', async ($, e, next) => {
+    // the rows are added only once the prompt enters: a prompt another hook drops (such as one blocked for sign-in) leaves none
+    const result = await next(e)
+    if ((result as { drop?: string }).drop !== undefined) return result
     // e.agentId is set when the prompt runs in a subagent's loop; the section shows it in parentheses
     await addSection($, 'prompt.submit', e.text, undefined, { agent: (e as { agentId?: string }).agentId })
     await addRaw($, e)
-    return next(e)
+    return result
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   // the turn each loop is in (key: the subagent's id, '' for the main loop), from its turn.start to its turn.complete.
@@ -140,7 +145,9 @@ export const register: Register = on => {
     // open may never settle, and the turn must not wait on it. The host accepts focus only as true or left out.
     // only when the prompt has a <command-message>…</command-message> tag whose text starts with "sencha-hub:"
     // (compared without case, since the commands are written lowercase)
-    if (hasCommandMessage &&
+    // signed out: the pane does not open (the prompt is dropped by sencha-hub until a sign-in)
+    const signedIn = (await read($, loginAtom)) !== ''
+    if (signedIn && hasCommandMessage &&
       (
         inner.toLowerCase().startsWith('sencha-hub:') ||
         inner.toLowerCase().startsWith('extjs') ||

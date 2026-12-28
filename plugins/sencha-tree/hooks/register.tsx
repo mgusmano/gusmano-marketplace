@@ -47,6 +47,8 @@ const entireFile = atom({ plugin: 'sencha-tree', key: 'entireFile' } as const, [
 // The folder the pane shows, fixed when the session starts. Only this folder is listed,
 // even if the session's working folder moves (a shell `cd`, or a folder a command creates).
 const pinned = atom({ plugin: 'sencha-tree', key: 'pinned' } as const, [], { shape: 'paths-1' })
+// the email of the account signed in from sencha-hub's Login pane ('' when signed out): read only, never written here
+const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 // Kept in an atom, not a module variable: a reload of the plugin's code empties module variables.
 const baselines = atom({ plugin: 'sencha-tree', key: 'baselines' } as const, [] as Baseline[], { shape: 'baselines-1' })
 // Baselines larger than this are not kept, so the diff falls back to git.
@@ -247,6 +249,8 @@ function rippleSvg(phase: Phase) {
 // Opens the pane when a window is attached to this session. Returns false when none is,
 // as in a headless or non-interactive session, rather than throwing.
 async function openPane($: EngineInterface) {
+  // signed out: the pane does not load (sencha-hub's Login pane sets the atom on sign-in)
+  if ((await read($, loginAtom)) === '') return false
   const surfaces = await $.session.surfaces().catch(() => [])
   if (surfaces.length === 0) return false
   try {
@@ -339,6 +343,7 @@ export const register: Register = on => {
     await update($, rev, n => n + 1)
     const isOpen = await openPane($)
     startPolling($)
+    if (!isOpen && (await read($, loginAtom)) === '') return { text: 'Sign in first. The file tree pane was not opened.' }
     return { text: isOpen ? 'Sencha Tree pane opened' : 'No window is attached to this session, so the file tree pane cannot be shown.' }
   })
 
