@@ -2,27 +2,27 @@ import type { EngineInterface } from 'claude-code'
 import { doError } from '../../common'
 import { LOG_URL } from './logApi'
 
-// Watches the hub Worker for new log rows. The Worker is asked for a small change marker (its newest row id);
-// when that marker moves, the prompt area is redrawn and the line shown beside the sign-in status is updated.
-// The Worker route GET {LOG_URL}/latest returns { "latest": <number> }. It is not in this repo (it lives in the ai-hub Worker).
+// Watches the hub Worker for a new message. The Worker route GET {LOG_URL}/latest returns { ok, message }, where
+// message is the newest value of its `message` table (null when empty). When the message changes, the prompt area is
+// redrawn and the line shown beside the sign-in status is updated. The route lives in the ai-hub Worker, not in this repo.
 export const UPDATE_POLL_MS = 10000
 
-let latestId = ''
+let latestMessage = ''
 let pollStarted = false
 
-// the line shown beside the sign-in status on the prompt row ('' until the first check succeeds)
+// the line shown beside the sign-in status on the prompt row ('' until a message is received)
 export function updateStatusText(): string {
-  return latestId === '' ? '' : `Latest entry: ${latestId}`
+  return latestMessage
 }
 
-// asks the Worker for its newest row id once; a failed check leaves the shown line as it was
+// asks the Worker for its newest message once; a failed check leaves the shown line as it was
 async function checkUpdates($: EngineInterface): Promise<void> {
   const res = await $.http.fetch(`${LOG_URL}/latest`, { method: 'GET' })
   if (res.status !== 200) return
-  const body = JSON.parse(String(res.text ?? '')) as { latest?: number | string }
-  const next = String(body.latest ?? '')
-  if (next === '' || next === latestId) return
-  latestId = next
+  const body = JSON.parse(String(res.text ?? '')) as { message?: string | null }
+  const next = body.message == null ? '' : String(body.message)
+  if (next === latestMessage) return
+  latestMessage = next
   $.ui.invalidate('ui.render')
 }
 
