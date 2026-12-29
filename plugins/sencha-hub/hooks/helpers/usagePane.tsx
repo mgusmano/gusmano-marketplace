@@ -20,7 +20,7 @@ export async function loadUsage($: EngineInterface) {
 }
 
 // reads the usage and opens the pane (the Usage button)
-export async function openUsage($: EngineInterface) {
+export async function openUsagePane($: EngineInterface) {
   await loadUsage($)
   $.ui.open({ id: USAGE_PANE, title: 'Usage', focus: true, closeOnEscape: true }).catch(err => doError($, err))
 }
@@ -40,11 +40,11 @@ export async function renderUsagePane($: EngineInterface, e: any) {
     <Box flexDirection="column" paddingX={1}>
       <Box flexDirection="row">
         {header}
+        <Box flexGrow={1} />
+        <Button key="close-usage" label="close" role="dismiss" onPress={() => { $.ui.close({ id: USAGE_PANE }).catch(err => doError($, err)) }} />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="refresh-usage" label="refresh" onPress={() => { loadUsage($).catch(err => doError($, err)) }} />
-        <Box flexGrow={1} />
-        <Button key="close-usage" label="close" role="dismiss" onPress={() => { $.ui.close({ id: USAGE_PANE }).catch(err => doError($, err)) }} />
       </Box>
       {e.surface === 'vscode' && usageJson
         ? <Box flexDirection="column">{usageJson.split('\n').map((line, i) => jsonLine(line, Text, i))}</Box>

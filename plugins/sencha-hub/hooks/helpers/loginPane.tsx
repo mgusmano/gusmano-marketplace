@@ -7,88 +7,39 @@ import type { SenchaAccount, AccountType, TrialForm } from './senchaLogin'
 import { TRIAL_COUNTRIES, TRIAL_STATES, TRIAL_GDPR_COUNTRIES, STATE_LABELS } from './registerData'
 import { saveEntitlement, restoreEntitlement, restoreReason, clearEntitlement, keptEntitlementPresent, keptEntitlementToken } from './entitlement'
 import { signInLog } from './signInLog'
-import { readIdentityRecord } from './identity'
+import { readIdentityRecord, ensureIdentity } from './identity'
 import { postLogRow } from './logApi'
 
-// what caused this sign-in, from the form state of the attempt: named in the sencha.log line
-function signInCause(): string {
-  if (accountType === 'trial') return trialSignIn ? 'trial sign-in' : 'trial sign-up'
-  return `new login (${accountType})`
-}
-
+// Log-in lifetime
 // How long a Pro or Enterprise log-in stays valid, in milliseconds, counted from the moment the person logged in. Change this number to set the lifetime.
 // 8 hours. (It was a 10-second test value, which logged every session out after 10 seconds.)
-//export const LOGIN_LIFETIME_MS = 8 * 60 * 60 * 1000
-export const LOGIN_LIFETIME_MS = 10000
+const LOGIN_LIFETIME_MS = 8 * 60 * 60 * 1000
+//const LOGIN_LIFETIME_MS = 10000
 // the time this session's log-in ends (epoch ms), or 0 when not logged in
 let loginExpiresAt = 0
-function loginLifetimeOver(): boolean {
-  return signedInThisSession && loginExpiresAt > 0 && Date.now() >= loginExpiresAt
-}
-// true from the moment the timer ends a log-in until the next sign-in: the Sencha Hub placed item is hidden while it is true
-let loginTimedOut = false
-export function loginTimedOutNow(): boolean {
-  return loginTimedOut
-}
-// milliseconds left before this session's log-in ends (0 when not logged in); read by the header row's log-out timer
-export function logoutCountdownMs(): number {
-  if (!signedInThisSession || loginExpiresAt <= 0) return 0
-  return Math.max(0, loginExpiresAt - Date.now())
-}
-// the time left as hours, minutes and seconds, e.g. "7h 59m 58s" (seconds round up, so it reads 0s only at the end)
-export function formatCountdown(ms: number): string {
-  const total = Math.ceil(Math.max(0, ms) / 1000)
-  const h = Math.floor(total / 3600)
-  const m = Math.floor((total % 3600) / 60)
-  const s = total % 60
-  return `${h}h ${m}m ${s}s`
-}
-
-// the Login side pane's id, opened from the Login button
-export const LOGIN_PANE = 'sencha-login'
-
-// the card shown to a signed-out user at the start of a new session, and the note shown after a sign-in from it
-export const LOGIN_PROMPT = 'sencha-login-prompt'
-
-// whether the LOGIN_PROMPT item has been placed in this session, so it is placed once and not again
-let promptPlaced = false
-
-// fills the email field with the session's identity email (from the welcome lookup), unless the person has already typed one
-export function suggestLoginEmail(email: string): void {
-  if (email && loginEmail === '') loginEmail = email
-}
-
-// whether the Login pane has already asked for the session-identity lookup in this session, so opening it again does not fork again
-let paneLookupAsked = false
-// true (once per session) when the pane has no email to suggest and the identity lookup should run now: the caller runs it, outside the render
-export function claimPaneIdentityAsk(): boolean {
-  if (loginEmail || signedInThisSession || paneLookupAsked) return false
-  paneLookupAsked = true
-  return true
-}
-
-// places the LOGIN_PROMPT item if this session has not placed it yet
-export async function placePrompt($: EngineInterface): Promise<void> {
-  if (promptPlaced) return
-  promptPlaced = true
-  await $.ui.place({ id: `${LOGIN_PROMPT}-1` })
-}
-
-// the email of the account signed in with this form ('' when signed out), read by the above-prompt row
-export const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 
 // ---------------------------------------------------------------------------
+// Module state. Every variable this module keeps is declared here, at the top.
+// ---------------------------------------------------------------------------
+
 // Form state. The password lives only in this module, is never stored, and is cleared after each attempt.
-// ---------------------------------------------------------------------------
 let loginEmail = ''
 let loginPassword = ''
 // true from a successful sign-in until a sign-out: read by the hooks, so a held command runs right after sign-in even before the shared atom reads back
 let signedInThisSession = false
 // true when this session's sign-in is a trial: a trial has no kept entitlement, so the shared-store check skips it (the lifetime still applies)
 let signedInAsTrial = false
-export function isSignedInNow(): boolean {
-  return signedInThisSession
-}
+
+// Pane id and its one-time flag
+// the Login side pane's id, opened from the Login button
+export const LOGIN_PANE = 'sencha-login'
+// the id prefix of the welcome row placed in the transcript after each sign-in ("Welcome" and the email); register.tsx draws it
+export const WELCOME = 'sencha-welcome'
+// whether the Login pane has already asked for the session-identity lookup in this session, so opening it again does not fork again
+let paneLookupAsked = false
+
+// the email of the account signed in with this form ('' when signed out), read by the above-prompt row
+export const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 
 // the account type the radio buttons show: trial, pro or enterprise (the same three as the VS Code extension)
 let accountType: AccountType = 'enterprise'
@@ -99,16 +50,56 @@ let trialForm: TrialForm = { ...emptyTrial }
 // the country, state and GDPR lists the trial form uses, built into the plugin (see registerData.ts)
 const registerOptions = { countries: TRIAL_COUNTRIES, states: TRIAL_STATES, gdprCountries: TRIAL_GDPR_COUNTRIES, stateLabels: STATE_LABELS }
 
-// opens the Login pane; when no surface is attached yet (the host refuses the open), it does nothing and the placed card still shows
-// when no surface is attached yet, it checks again every half second for up to 30 seconds, then opens the pane once one is there
-export function openLoginPane($: EngineInterface): void {
-  whenSurface($, () => $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true, backgroundColor: 'transparent' }))
+// a prompt that was blocked while signed out: held here, and sent again once a sign-in succeeds
+let heldPrompt = ''
+// the email of the last successful sign-in, kept so a log off does not clear it from the field
+let lastSignedInEmail = ''
+let loginBusy = false
+let loginStatus = ''
+// the whole account data the last successful sign-in returned, or null
+let loginAccount: SenchaAccount | null = null
+// the access token the sign-in returned (Pro and Enterprise only), shown with the account data; kept only in this module
+let loginToken = ''
+// a trial sign-in's signed token: kept in memory for this session only (never saved), so Log out can end it on the Worker
+let trialLogoutToken = ''
+
+// How many renders are in flight. State writes are refused while one is, so a timer that wants to write waits for it.
+let renderDepth = 0
+
+// Watcher state: the shared-store watch and the header's log-out timer
+// Watches the shared store for a log out made in another session, so this session's indicator follows within a few seconds.
+// The store read is local, so the check is cheap. Started once per session from session.start.
+const LOGIN_WATCH_MS = 3000
+// how often the header's log-out timer redraws while logged in, in milliseconds
+const COUNTDOWN_TICK_MS = 1000
+let loginWatchStarted = false
+// the last kept token this session looked at: the Worker is asked only when the stored token changes, not on every tick
+let lastStoredToken: string | null = null
+
+// Layout and picker state
+// the table's label column is as wide as "Password:"; the field column takes the rest of each row, so both rows match
+const LABEL_COLUMN = 10
+// the width, in cells, of each text field's box: the input fills it (the host sets the pane's own width, so this is fixed)
+const FIELD_WIDTH = 80
+// The country and state pickers: a Find box narrows the list, and at most MATCH_MAX matches show as buttons.
+// Before anything is typed, the common countries show as shortcuts. Once chosen, the pick shows on one line with a Change button.
+const MATCH_MAX = 8
+const COMMON_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'DE', 'FR']
+let countryFilter = ''
+let stateFilter = ''
+
+// ---------------------------------------------------------------------------
+// Functions
+// ---------------------------------------------------------------------------
+
+// what caused this sign-in, from the form state of the attempt: named in the sencha.log line
+function signInCause(): string {
+  if (accountType === 'trial') return trialSignIn ? 'trial sign-in' : 'trial sign-up'
+  return `new login (${accountType})`
 }
 
-// places the sign-in form card once a surface is there
-// (a new id each time: placePrompt places only once per session, so a second blocked skill would get no card)
-export function placeLoginFormWhenReady($: EngineInterface): void {
-  //mjg whenSurface($, () => $.ui.place({ id: `${LOGIN_PROMPT}-${Date.now()}` }))
+function loginLifetimeOver(): boolean {
+  return signedInThisSession && loginExpiresAt > 0 && Date.now() >= loginExpiresAt
 }
 
 // runs `run` once a surface is attached: checks every half second for up to 30 seconds, then gives up quietly
@@ -124,11 +115,6 @@ function whenSurface($: EngineInterface, run: () => Promise<unknown>, attemptsLe
     .catch(err => { if (!quiet(err)) doError($, err) })
 }
 
-// a prompt that was blocked while signed out: held here, and sent again once a sign-in succeeds
-let heldPrompt = ''
-export function holdPrompt(text: string): void {
-  heldPrompt = text
-}
 // sends a held prompt: a text that starts with /name runs that command (the host refuses a /command given to prompt.submit); anything else is submitted as the person's words
 async function sendHeld($: EngineInterface, text: string): Promise<unknown> {
   const slash = text.match(/^\s*\/([^\s]+)\s*([\s\S]*)$/)
@@ -142,29 +128,17 @@ function takeHeldPrompt(): string {
   return text
 }
 
-// the email of the last successful sign-in, kept so a log off does not clear it from the field
-let lastSignedInEmail = ''
-let loginBusy = false
-let loginStatus = ''
-// the whole account data the last successful sign-in returned, or null
-let loginAccount: SenchaAccount | null = null
-// the access token the sign-in returned (Pro and Enterprise only), shown with the account data; kept only in this module
-let loginToken = ''
-// a trial sign-in's signed token: kept in memory for this session only (never saved), so Log out can end it on the Worker
-let trialLogoutToken = ''
-
 // the trial form's agreements are cleared when the account type changes, as the extension does
 function clearAgreements(): void {
   trialForm = { ...trialForm, state: '', agreeTerms: false, privacyOptIn: false }
 }
 
-// Shared success path for every sign-in kind: records the account, updates the atom and the held prompt, places the note.
+// Shared success path for every sign-in kind: records the account, updates the atom and sends any held prompt.
 async function finishSignIn($: EngineInterface, email: string, data: SenchaAccount, token?: string, entitlement?: string): Promise<void> {
   loginStatus = `Logged in as ${String(data.email ?? email)}`
   loginAccount = data
   loginToken = token ?? ''
   loginExpiresAt = Date.now() + LOGIN_LIFETIME_MS
-  loginTimedOut = false
   // Pro and Enterprise keep the signed entitlement, so the next start restores the sign-in (trials have none)
   const cause = signInCause()
   if (accountType === 'trial') {
@@ -187,8 +161,8 @@ async function finishSignIn($: EngineInterface, email: string, data: SenchaAccou
   // a prompt held while signed out goes now, as the person's own words; not awaited, so the sign-in still finishes
   const held = takeHeldPrompt()
   if (held) Promise.resolve(sendHeld($, held)).catch(err => doError($, err))
-  // the same placed item (LOGIN_PROMPT) now draws the signed-in note in place of the form; place it if this session never did
-  await placePrompt($)
+  // the welcome row: a new one each sign-in, so each sign-in adds its own "Welcome <email>" to the transcript
+  await $.ui.place({ id: `${WELCOME}-${Date.now()}` }).catch(err => doError($, err))
   $.ui.invalidate('ui.render')
 }
 
@@ -256,43 +230,6 @@ function chooseAccountType($: EngineInterface, type: AccountType): void {
   $.ui.invalidate('ui.render')
 }
 
-// Restores a Pro or Enterprise sign-in kept from an earlier session: checks the stored entitlement offline and, if it is
-// still good, signs the person in again without asking. Called before a blocked prompt is decided, so the gate sees it.
-// A trial has no entitlement, so a trial sign-in is not restored and the person signs in again.
-// Checks this session's logged-in state against the shared store. A log out in another session clears the store,
-// so this session drops its logged-in state too, and the indicator above the prompt follows.
-// Render-safe check: true when this session thinks it is logged in but the shared store no longer holds the sign-in.
-// Renders must not write state, so the reset itself is scheduled outside the render.
-export async function loginIsStale($: EngineInterface): Promise<boolean> {
-  // pure: called from renders, so it only reads. The watcher timers (watchLoginState) do the writes that end a stale login.
-  if (!signedInThisSession) return false
-  if (loginLifetimeOver()) return true
-  if (signedInAsTrial) return false
-  return !(await keptEntitlementPresent($))
-}
-
-// How many renders are in flight. State writes are refused while one is, so a timer that wants to write waits for it.
-let renderDepth = 0
-export async function inRender<T>(draw: () => Promise<T>): Promise<T> {
-  renderDepth++
-  try { return await draw() }
-  finally { renderDepth-- }
-}
-// Runs `run` (which may write state) once no render is in flight, checking again every 20 ms until then
-export function outsideRender($: EngineInterface, run: () => Promise<unknown>): void {
-  if (renderDepth > 0) {
-    (globalThis as any).setTimeout(() => outsideRender($, run), 20)
-    return
-  }
-  // a timer, not a microtask: the write must land after the current render dispatch has finished, or the host refuses it
-  ;(globalThis as any).setTimeout(() => { Promise.resolve().then(run).catch(err => doError($, err)) }, 0)
-}
-
-// Runs the login check after the current render finishes (state writes are not allowed during a render)
-export function scheduleLoginCheck($: EngineInterface): void {
-  outsideRender($, () => syncWithStore($))
-}
-
 // Ends the log-in when its lifetime has passed: clears the stored sign-in (so every session sees it end) and says why.
 // showPane: the timer's expiry brings the Login pane up in this session, focused, so the person sees they are logged out
 async function expireLogin($: EngineInterface, showPane = false): Promise<void> {
@@ -302,7 +239,6 @@ async function expireLogin($: EngineInterface, showPane = false): Promise<void> 
   const token = loginToken || (await keptEntitlementToken($))
   signedInThisSession = false
   signedInAsTrial = false
-  loginTimedOut = true
   loginExpiresAt = 0
   loginAccount = null
   loginToken = ''
@@ -334,39 +270,6 @@ async function expireLogin($: EngineInterface, showPane = false): Promise<void> 
   if (showPane) openLoginPane($)
 }
 
-export async function syncWithStore($: EngineInterface): Promise<void> {
-  if (!signedInThisSession) return
-  if (loginLifetimeOver()) { await expireLogin($); return }
-  if (signedInAsTrial || (await keptEntitlementPresent($))) return
-  signedInThisSession = false
-  lastSignedInEmail = ''
-  loginAccount = null
-  loginToken = ''
-  loginStatus = 'Logged off.'
-  await update($, loginAtom, () => '')
-  $.ui.invalidate('ui.render')
-}
-
-// Watches the shared store for a log out made in another session, so this session's indicator follows within a few seconds.
-// The store read is local, so the check is cheap. Started once per session from session.start.
-const LOGIN_WATCH_MS = 3000
-// how often the header's log-out timer redraws while logged in, in milliseconds
-const COUNTDOWN_TICK_MS = 1000
-let loginWatchStarted = false
-export function watchLoginState($: EngineInterface): void {
-  if (loginWatchStarted) return
-  loginWatchStarted = true
-  ;(globalThis as any).setInterval(() => { outsideRender($, () => checkStoredLogin($)) }, LOGIN_WATCH_MS)
-  // the log-out timer: redraws the header while logged in, and ends the log-in the moment its time runs out
-  ;(globalThis as any).setInterval(() => {
-    if (!signedInThisSession) return
-    if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
-    $.ui.invalidate('ui.render')
-  }, COUNTDOWN_TICK_MS)
-}
-
-// the last kept token this session looked at: the Worker is asked only when the stored token changes, not on every tick
-let lastStoredToken: string | null = null
 // log in made in another session: a new stored token restores it here; a removed one (log out elsewhere) clears it here
 async function checkStoredLogin($: EngineInterface): Promise<void> {
   const token = await keptEntitlementToken($)
@@ -375,72 +278,6 @@ async function checkStoredLogin($: EngineInterface): Promise<void> {
   if (token && !signedInThisSession) await restoreSignedIn($)
   // checks the lifetime and a log out elsewhere every tick (a local check)
   if (signedInThisSession) await syncWithStore($)
-}
-
-// Runs from the Login button (a handler, so state writes are allowed), before the pane opens: restores a kept sign-in,
-// then asks for the identity when there is no email to suggest. Never called from a render.
-export async function prepareLoginPane($: EngineInterface, askIdentity: () => Promise<void>): Promise<void> {
-  await restoreSignedIn($)
-  if (claimPaneIdentityAsk()) await askIdentity()
-}
-
-export async function restoreSignedIn($: EngineInterface): Promise<void> {
-  if (signedInThisSession) { await syncWithStore($); return }
-  const claims = await restoreEntitlement($)
-  if (!claims) {
-    // a kept sign-in that ran out: say so in the form, so the person knows why they are asked to sign in again
-    if (restoreReason() === 'expired') {
-      loginStatus = 'Your log-in has expired. Log in again to continue.'
-      $.ui.invalidate('ui.render')
-    }
-    return
-  }
-  // the lifetime counts from the login itself (the token's issue time), so a restart does not extend it
-  const expiresAt = claims.iat * 1000 + LOGIN_LIFETIME_MS
-  if (Date.now() >= expiresAt) {
-    await expireLogin($)
-    return
-  }
-  loginExpiresAt = expiresAt
-  loginTimedOut = false
-  signedInThisSession = true
-  signedInAsTrial = false
-  lastSignedInEmail = claims.sub
-  loginEmail = claims.sub
-  // the account details come with the signed entitlement, so the signed-in view needs no second call
-  loginAccount = (claims.details as SenchaAccount | undefined) ?? null
-  loginToken = ''
-  loginStatus = ''
-  await update($, loginAtom, () => claims.sub)
-  $.ui.invalidate('ui.render')
-}
-
-// Clears the signed-in account: the pane's account data and the shared atom the above-prompt row reads.
-export async function signOut($: EngineInterface): Promise<void> {
-  signedInThisSession = false
-  signedInAsTrial = false
-  // the placed Sencha Hub item stays hidden after a log out by the button too, until the next sign-in
-  loginTimedOut = true
-  loginExpiresAt = 0
-  loginAccount = null
-  loginToken = ''
-  loginStatus = 'Logged off.'
-  // the email stays in the field after a log off: it is kept in its own variable, not cleared with the account
-  loginEmail = lastSignedInEmail || loginEmail
-  try {
-    // ends every copy of this sign-in on the server first (the Worker logs the sign-out), then forgets it here
-    const token = trialLogoutToken || (await keptEntitlementToken($))
-    trialLogoutToken = ''
-    // the Worker ends the sign-in on the server and writes the log-out row (its text is set on the Worker side)
-    if (token) await senchaLogout($, token)
-    // a log off forgets the kept entitlement too, so the next start asks for a sign-in
-    await clearEntitlement($)
-    await update($, loginAtom, () => '')
-  }
-  catch (err) {
-    doError($, err)
-  }
-  $.ui.invalidate('ui.render')
 }
 
 // how many of the first stars in the text are stars the field drew for the password (at most `max` of them)
@@ -457,11 +294,6 @@ function accountLines(account: SenchaAccount): string[] {
   return json.split('\n')
 }
 
-// the table's label column is as wide as "Password:"; the field column takes the rest of each row, so both rows match
-const LABEL_COLUMN = 10
-// the width, in cells, of each text field's box: the input fills it (the host sets the pane's own width, so this is fixed)
-const FIELD_WIDTH = 80
-
 // the radio-style account type row: the selected one shows a filled dot
 function accountTypeRow($: EngineInterface, e: any) {
   const { Box, Text, Button } = $.ui.resolve(e)
@@ -471,7 +303,7 @@ function accountTypeRow($: EngineInterface, e: any) {
     { value: 'trial', label: 'Trial' },
   ]
   return (
-    <Box key="login-account-type" flexDirection="row" gap="md">
+    <Box key="login-account-type" flexDirection="row">
       <Box width={LABEL_COLUMN} flexShrink={0}><Text>Account:</Text></Box>
       <Box flexDirection="row" gap="sm">
         {choices.map(c => (
@@ -511,13 +343,6 @@ function trialInput($: EngineInterface, e: any, field: keyof TrialForm, placehol
     />
   )
 }
-
-// The country and state pickers: a Find box narrows the list, and at most MATCH_MAX matches show as buttons.
-// Before anything is typed, the common countries show as shortcuts. Once chosen, the pick shows on one line with a Change button.
-const MATCH_MAX = 8
-const COMMON_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'DE', 'FR']
-let countryFilter = ''
-let stateFilter = ''
 
 // the matches for a filter, as buttons (at most MATCH_MAX), with a note when more match
 function matchButtons<T extends { code: string; name: string }>(
@@ -673,15 +498,85 @@ function signedInView($: EngineInterface, e: any) {
   const { Box, Text, Button } = $.ui.resolve(e)
   return (
     <Box flexDirection="column" width={'100%'} gap="sm">
-      <Text>{`Logged in as ${lastSignedInEmail || loginEmail}`}</Text>
       {!loginAccount && <Text size="caption">Account details are not on this login. Log out and log in again to see them.</Text>}
       <Button key="login-signout" label="Log out" onPress={() => { signOut($).catch(err => doError($, err)) }} />
     </Box>
   )
 }
 
+// milliseconds left before this session's log-in ends (0 when not logged in); read by the header row's log-out timer
+function logoutCountdownMs(): number {
+  if (!signedInThisSession || loginExpiresAt <= 0) return 0
+  return Math.max(0, loginExpiresAt - Date.now())
+}
+
+// the time left as hours, minutes and seconds, e.g. "7h 59m 58s" (seconds round up, so it reads 0s only at the end)
+function formatCountdown(ms: number): string {
+  const total = Math.ceil(Math.max(0, ms) / 1000)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  return `${h}h ${m}m ${s}s`
+}
+
+// true (once per session) when the pane has no email to suggest and the identity lookup should run now: the caller runs it, outside the render
+function claimPaneIdentityAsk(): boolean {
+  if (loginEmail || signedInThisSession || paneLookupAsked) return false
+  paneLookupAsked = true
+  return true
+}
+
+// Runs `run` (which may write state) once no render is in flight, checking again every 20 ms until then
+function outsideRender($: EngineInterface, run: () => Promise<unknown>): void {
+  if (renderDepth > 0) {
+    (globalThis as any).setTimeout(() => outsideRender($, run), 20)
+    return
+  }
+  // a timer, not a microtask: the write must land after the current render dispatch has finished, or the host refuses it
+  ;(globalThis as any).setTimeout(() => { Promise.resolve().then(run).catch(err => doError($, err)) }, 0)
+}
+
+async function syncWithStore($: EngineInterface): Promise<void> {
+  if (!signedInThisSession) return
+  if (loginLifetimeOver()) { await expireLogin($); return }
+  if (signedInAsTrial || (await keptEntitlementPresent($))) return
+  signedInThisSession = false
+  lastSignedInEmail = ''
+  loginAccount = null
+  loginToken = ''
+  loginStatus = 'Logged off.'
+  await update($, loginAtom, () => '')
+  $.ui.invalidate('ui.render')
+}
+
+// Clears the signed-in account: the pane's account data and the shared atom the above-prompt row reads.
+async function signOut($: EngineInterface): Promise<void> {
+  signedInThisSession = false
+  signedInAsTrial = false
+  loginExpiresAt = 0
+  loginAccount = null
+  loginToken = ''
+  loginStatus = 'Logged off.'
+  // the email stays in the field after a log off: it is kept in its own variable, not cleared with the account
+  loginEmail = lastSignedInEmail || loginEmail
+  try {
+    // ends every copy of this sign-in on the server first (the Worker logs the sign-out), then forgets it here
+    const token = trialLogoutToken || (await keptEntitlementToken($))
+    trialLogoutToken = ''
+    // the Worker ends the sign-in on the server and writes the log-out row (its text is set on the Worker side)
+    if (token) await senchaLogout($, token)
+    // a log off forgets the kept entitlement too, so the next start asks for a sign-in
+    await clearEntitlement($)
+    await update($, loginAtom, () => '')
+  }
+  catch (err) {
+    doError($, err)
+  }
+  $.ui.invalidate('ui.render')
+}
+
 // the sign-in form: the account type radio row, the form for that type, the submit button, and the result under it
-export function loginForm($: EngineInterface, e: any) {
+function loginForm($: EngineInterface, e: any) {
   if (signedInThisSession) return signedInView($, e)
   const { Box, Text, Button, Progress } = $.ui.resolve(e)
   const isTrial = accountType === 'trial'
@@ -721,19 +616,40 @@ export function loginForm($: EngineInterface, e: any) {
   )
 }
 
-// the signed-in account's data, for the signed-in note: nothing while signed out
-export function accountDetails($: EngineInterface, e: any) {
-  const { Box, Text } = $.ui.resolve(e)
-  if (!loginAccount) return null
-  return (
-    <Box key="login-account" flexDirection="column">
-      <Text>Account data:</Text>
-      {accountLines(loginAccount).map((line, i) => <Text key={`account-${i}`} size="caption">{line}</Text>)}
-    </Box>
-  )
+export function watchLoginState($: EngineInterface): void {
+  if (loginWatchStarted) return
+  loginWatchStarted = true
+  ;(globalThis as any).setInterval(() => { outsideRender($, () => checkStoredLogin($)) }, LOGIN_WATCH_MS)
+  // the log-out timer: redraws the header while logged in, and ends the log-in the moment its time runs out
+  ;(globalThis as any).setInterval(() => {
+    if (!signedInThisSession) return
+    if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
+    $.ui.invalidate('ui.render')
+  }, COUNTDOWN_TICK_MS)
 }
 
-// Renders the Login pane: the header, the close row, then the sign-in form.
+// Restores a Pro or Enterprise sign-in kept from an earlier session: checks the stored entitlement offline and, if it is
+// still good, signs the person in again without asking. Called before a blocked prompt is decided, so the gate sees it.
+// A trial has no entitlement, so a trial sign-in is not restored and the person signs in again.
+// Checks this session's logged-in state against the shared store. A log out in another session clears the store,
+// so this session drops its logged-in state too, and the indicator above the prompt follows.
+// Render-safe check: true when this session thinks it is logged in but the shared store no longer holds the sign-in.
+// Renders must not write state, so the reset itself is scheduled outside the render.
+export async function loginIsStale($: EngineInterface): Promise<boolean> {
+  // pure: called from renders, so it only reads. The watcher timers (watchLoginState) do the writes that end a stale login.
+  if (!signedInThisSession) return false
+  if (loginLifetimeOver()) return true
+  if (signedInAsTrial) return false
+  return !(await keptEntitlementPresent($))
+}
+
+export async function inRender<T>(draw: () => Promise<T>): Promise<T> {
+  renderDepth++
+  try { return await draw() }
+  finally { renderDepth-- }
+}
+
+// Renders the Login pane: the header with the close button at its right, then the sign-in form.
 export async function renderLoginPane($: EngineInterface, e: any) {
   // renders only read state; the restore and identity lookup run from the Login button (see prepareLoginPane)
   const { Box, Button, Text } = $.ui.resolve(e)
@@ -744,22 +660,93 @@ export async function renderLoginPane($: EngineInterface, e: any) {
   const signedIn = (await loginIsStale($)) ? '' : await read($, loginAtom)
   return (
     <Box flexDirection="column" paddingX={0} gap="md">
-      <Box flexDirection="column">
-        <Box flexDirection="row">
-          {header}
-        </Box>
-        <Box flexDirection="row">
-          <Box flexGrow={1} />
-          <Button key="close-login" label="close" role="dismiss" onPress={() => { $.ui.close({ id: LOGIN_PANE }).catch(err => doError($, err)) }} />
-        </Box>
+      <Box flexDirection="row">
+        {header}
+        <Box flexGrow={1} />
+        <Button key="close-login" label="close" role="dismiss" onPress={() => { $.ui.close({ id: LOGIN_PANE }).catch(err => doError($, err)) }} />
       </Box>
       <Box flexDirection="column">
         <Text>{`name: ${identity?.name ?? ''}`}</Text>
         <Text>{`git name: ${identity?.gitname ?? ''}`}</Text>
+        <Text>{`logged in as: ${signedIn !== '' ? signedIn : 'not logged in'}`}</Text>
         {signedIn !== '' ? <Text color="#facc15">{`Log out in ${formatCountdown(logoutCountdownMs())}`}</Text> : null}
       </Box>
       {loginForm($, e)}
       {accountDetails($, e)}
     </Box>
   )
+}
+
+// the signed-in account's data, shown in the pane: nothing while signed out
+function accountDetails($: EngineInterface, e: any) {
+  const { Box, Text } = $.ui.resolve(e)
+  if (!loginAccount) return null
+  return (
+    <Box key="login-account" flexDirection="column">
+      <Text>Account data:</Text>
+      {accountLines(loginAccount).map((line, i) => <Text key={`account-${i}`} size="caption">{line}</Text>)}
+    </Box>
+  )
+}
+
+export async function restoreSignedIn($: EngineInterface): Promise<void> {
+  if (signedInThisSession) { await syncWithStore($); return }
+  const claims = await restoreEntitlement($)
+  if (!claims) {
+    // a kept sign-in that ran out: say so in the form, so the person knows why they are asked to sign in again
+    if (restoreReason() === 'expired') {
+      loginStatus = 'Your log-in has expired. Log in again to continue.'
+      $.ui.invalidate('ui.render')
+    }
+    return
+  }
+  // the lifetime counts from the login itself (the token's issue time), so a restart does not extend it
+  const expiresAt = claims.iat * 1000 + LOGIN_LIFETIME_MS
+  if (Date.now() >= expiresAt) {
+    await expireLogin($)
+    return
+  }
+  loginExpiresAt = expiresAt
+  signedInThisSession = true
+  signedInAsTrial = false
+  lastSignedInEmail = claims.sub
+  loginEmail = claims.sub
+  // the account details come with the signed entitlement, so the signed-in view needs no second call
+  loginAccount = (claims.details as SenchaAccount | undefined) ?? null
+  loginToken = ''
+  loginStatus = ''
+  await update($, loginAtom, () => claims.sub)
+  $.ui.invalidate('ui.render')
+}
+
+// fills the email field with the session's identity email (from the welcome lookup), unless the person has already typed one
+export function suggestLoginEmail(email: string): void {
+  if (email && loginEmail === '') loginEmail = email
+}
+
+export function holdPrompt(text: string): void {
+  heldPrompt = text
+}
+
+export function isSignedInNow(): boolean {
+  return signedInThisSession
+}
+
+// opens the Login pane. When no surface is attached yet, it checks again every half second for up to 30 seconds, then opens the pane once one is there
+export function openLoginPane($: EngineInterface): void {
+  whenSurface($, () => $.ui.open({ id: LOGIN_PANE, title: 'Login', focus: true, closeOnEscape: true, backgroundColor: 'transparent' }))
+}
+
+// Runs from the Login button (a handler, so state writes are allowed), before the pane opens: restores a kept sign-in,
+// then asks for the identity when there is no email to suggest. Never called from a render.
+export async function prepareLoginPane($: EngineInterface, askIdentity: () => Promise<void>): Promise<void> {
+  await restoreSignedIn($)
+  if (claimPaneIdentityAsk()) await askIdentity()
+}
+
+// the session-start identity once it has succeeded, or null before then
+
+// the Login pane's identity lookup: fills the email field from the identity when the person has not typed one
+export async function lookupIdentity($: EngineInterface, surfaceName: string): Promise<void> {
+  suggestLoginEmail(await ensureIdentity($, surfaceName))
 }

@@ -8,12 +8,12 @@ export const windowAtom = atom({ plugin: 'sencha-hub', key: 'window' } as const,
 export const percentAtom = atom({ plugin: 'sencha-hub', key: 'percent' } as const, null)
 export const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 
-// reads the session's context and cost usage into the atoms above; keeps the last reading on error
+// reads the session's context and cost usage into the atoms above, from one usage call; keeps the last reading on error
 export async function refresh($: EngineInterface) {
   try {
     //const { version, base, builtAt } = await $.session.version()
     // same call as the usage pane, so the footer and the pane read the same numbers
-    const { context } = await $.session.usage({ breakdown: 'summary' })
+    const { context, cost } = await $.session.usage({ breakdown: 'summary' })
     let fill: Fill;
 
     fill = context.breakdown?.totalTokens ?? null;
@@ -24,16 +24,16 @@ export async function refresh($: EngineInterface) {
     await update($, windowAtom, () => fill)
     fill = context.breakdown?.percentage ?? context.percent ?? null
     await update($, percentAtom, () => fill)
+    // the cost comes from the same usage call
+    await update($, costAtom, () => cost?.usd ?? null)
   } catch {
     // keep the last reading
   }
 }
 
-// refreshes all four footer numbers: tokens, window, and percent from the breakdown, and USD from usage
+// refreshes all four footer numbers (tokens, window, percent, and cost) and redraws the footer
 export async function refreshFooter($: EngineInterface) {
   await refresh($)
-  const { cost } = await $.session.usage()
-  await update($, costAtom, () => cost?.usd ?? null)
   $.ui.invalidate('ui.render')
 }
 

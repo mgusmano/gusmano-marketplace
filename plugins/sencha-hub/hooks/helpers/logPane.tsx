@@ -9,6 +9,8 @@ export const LOG_PANE = 'sencha-log'
 // the Log pane's rows; filled by the Get button
 let logLines: LogRow[] = []
 let logStatus = 'Press Get to load the log.'
+// the admin read key typed in the pane: kept in memory only, sent with Get, never written to disk
+let logKey = ''
 // the page shown; the rows are split into pages so no one drawing passes the engine's 100000-character limit
 let logPage = 0
 const PAGE_CHAR_BUDGET = 90000
@@ -48,7 +50,7 @@ async function getLog($: EngineInterface) {
   logStatus = 'Loading…'
   $.ui.invalidate('ui.render')
   try {
-    const rows = await fetchLogRows($)
+    const rows = await fetchLogRows($, logKey)
     // control characters would break the table layout, so they are replaced with spaces
     const clean = (v: string | null | undefined) => (v ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     logLines = rows.map(r => ({ id: r.id, timestamp: clean(r.timestamp), email: clean(r.email), name: clean(r.name), gitname: clean(r.gitname), feedback: clean(r.feedback) }))
@@ -61,19 +63,34 @@ async function getLog($: EngineInterface) {
   $.ui.invalidate('ui.render')
 }
 
+// Opens the Log pane. Its rows load when Get is pressed, as before.
+export async function openLogPane($: EngineInterface) {
+  await $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+}
+
 // Renders the Log pane: the Get and close buttons, then the rows as a table (or the status text when there are none).
 export async function renderLogPane($: EngineInterface, e: any) {
-  const { Box, Text, Button } = $.ui.resolve(e)
+  const { Box, Text, Button, Input } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
     <Box flexDirection="column" paddingX={1}>
       <Box flexDirection="row">
         {header}
+        <Box flexGrow={1} />
+        <Button key="log-close" label="close" onPress={() => { $.ui.close({ id: LOG_PANE }).catch(() => undefined) }} />
+      </Box>
+      <Box flexDirection="row" gap={1}>
+        <Text>Read key:</Text>
+        <Input
+          key="log-key"
+          placeholder="admin read key"
+          value={logKey}
+          onInput={(value: string) => { logKey = value }}
+          onSubmit={(value: string) => { logKey = value; getLog($).catch(err => doError($, err)) }}
+        />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="log-get" label="Get" onPress={() => { getLog($).catch(err => doError($, err)) }} />
-        <Box flexGrow={1} />
-        <Button key="log-close" label="close" onPress={() => { $.ui.close({ id: LOG_PANE }).catch(() => undefined) }} />
       </Box>
       {logLines.length === 0
         ? <Text dimColor>{logStatus}</Text>
@@ -91,16 +108,14 @@ export async function renderLogPane($: EngineInterface, e: any) {
                 </Box>
               )}
               {/* the header row and each data row share the same column widths, so the columns line up; feedback wraps so its full text shows */}
-              {[{ ...LOG_HEADERS, id: 'header' }, ...rows.map(r => ({ ...r, id: String(r.id) }))].map((row, i) => (
+              {[{ ...LOG_HEADERS },...rows.map(r => ({ ...r, id: String(r.id) }))].map((row, i) => (
                 <Box key={`log-row-${i}`} flexDirection="row" gap={1}>
                   {LOG_COLUMNS.map(col => (
                     <Box key={`${i}-${col.key}`} width={col.width} flexShrink={0} overflow="hidden">
                       {/* plain text, no border or copy control: yellow headers, white values; each column has a fixed width */}
                       <Text mono color={i === 0 ? 'yellow' : 'white'} weight={i === 0 ? 'bold' : undefined} wrap={col.key === 'feedback' && i > 0 ? 'wrap' : 'truncate-end'}>
                         {(() => {
-                          const value = String((row as Record<string, unknown>)[col.key] ?? '')
-                          // each data row's message is followed by its character count in parentheses
-                          return col.key === 'feedback' && i > 0 ? `${value} (${value.length})` : value
+                          return String((row as Record<string, unknown>)[col.key] ?? '')
                         })()}
                       </Text>
                     </Box>

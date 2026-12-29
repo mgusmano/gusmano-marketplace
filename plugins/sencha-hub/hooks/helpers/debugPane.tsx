@@ -90,6 +90,8 @@ export async function renderDebugPane($: EngineInterface, e: any) {
     <Box flexDirection="column" paddingX={1}>
       <Box flexDirection="row">
         {header}
+        <Box flexGrow={1} />
+        <Button key="tail-close" label="close" onPress={() => { stopTail(); $.ui.close({ id: DEBUG_PANE }).catch(() => undefined) }} />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="tail-follow" label={following ? 'Pause' : 'Follow'} onPress={() => { following = !following; $.ui.invalidate('ui.render') }} />
@@ -99,8 +101,6 @@ export async function renderDebugPane($: EngineInterface, e: any) {
             .then(() => $.ui.invalidate('ui.render'))
             .catch(err => doError($, err))
         }} />
-        <Box flexGrow={1} />
-        <Button key="tail-close" label="close" onPress={() => { stopTail(); $.ui.close({ id: DEBUG_PANE }).catch(() => undefined) }} />
       </Box>
       {tailText === ''
         ? <Box marginTop={1}><Text dimColor>{tailStatus}</Text></Box>

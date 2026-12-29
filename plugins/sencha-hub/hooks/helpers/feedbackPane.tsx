@@ -27,7 +27,7 @@ async function sendFeedback($: EngineInterface, text: string, who: SessionIdenti
     }
     //$.ui.log(`result: ${JSON.stringify(row)}`)
     const res = await postLogRow($, row)
-    feedbackStatus = res.status === 201 ? 'successfully sent' : res.text
+    feedbackStatus = res.status === 201 ? 'Your feedback has been sent.' : res.text
   } catch (err) {
     feedbackStatus = `Send failed: ${err instanceof Error ? err.message : String(err)}`
     doError($, err)
@@ -39,13 +39,17 @@ async function sendFeedback($: EngineInterface, text: string, who: SessionIdenti
 
 // the feedback form, shown in the Feedback pane.
 // `who` is null until the session-start log has succeeded; the email shows and Send enables only then.
-export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | null) {
+// `loggedInAs` is the signed-in email ('' when signed out), shown the same way as in the Login pane.
+// `stored` is the identity record's name and git name, read the same way the Login pane reads them.
+export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | null, loggedInAs: string, stored: { name: string; gitname: string } | null) {
   let { Box, Text, Input, Button, Progress } = $.ui.resolve(e);
   return (
     <Box flexDirection="column" width={'100%'} >
       <Text>Give us your feedback</Text>
-      <Text>{who ? `User email: ${who.email}` : 'User email:'}</Text>
-      <Box width={70} borderStyle="round">
+      <Text>{`name: ${stored?.name ?? ''}`}</Text>
+      <Text>{`git name: ${stored?.gitname ?? ''}`}</Text>
+      <Text>{`logged in as: ${loggedInAs !== '' ? loggedInAs : 'not logged in'}`}</Text>
+      <Box width={70}>
         <Input
           key="feedback-text"
           label="Feedback:"
@@ -83,23 +87,24 @@ export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | 
   )
 }
 
+// opens the feedback pane (the Feedback button calls this)
+export async function openFeedbackPane($: EngineInterface) {
+  await $.ui.open({ id: FEEDBACK_PANE, title: 'Feedback', focus: true, closeOnEscape: true })
+}
+
 // Renders the Feedback pane: the header, then the feedback form (Send stays disabled until the session is logged).
-export async function renderFeedbackPane($: EngineInterface, e: any, who: SessionIdentity | null) {
+export async function renderFeedbackPane($: EngineInterface, e: any, who: SessionIdentity | null, loggedInAs: string, stored: { name: string; gitname: string } | null) {
   const { Box, Button } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
     <Box flexDirection="column" paddingX={1} gap="md">
-      {/* the header and the close row sit together with no gap, as in the Usage and Log panes */}
-      <Box flexDirection="column">
-        <Box flexDirection="row">
-          {header}
-        </Box>
-        <Box flexDirection="row">
-          <Box flexGrow={1} />
-          <Button key="close-feedback" label="close" role="dismiss" onPress={() => { $.ui.close({ id: FEEDBACK_PANE }).catch(err => doError($, err)) }} />
-        </Box>
+      {/* the header row holds the close button at its right, as in the Usage and Log panes */}
+      <Box flexDirection="row">
+        {header}
+        <Box flexGrow={1} />
+        <Button key="close-feedback" label="close" role="dismiss" onPress={() => { $.ui.close({ id: FEEDBACK_PANE }).catch(err => doError($, err)) }} />
       </Box>
-      {feedbackForm($, e, who)}
+      {feedbackForm($, e, who, loggedInAs, stored)}
     </Box>
   )
 }

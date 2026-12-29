@@ -22,9 +22,10 @@ export async function postLogRow($: EngineInterface, row: LogRowInput, given?: s
   return { status: res.status, text: String(res.text ?? '') }
 }
 
-// Reads the newest rows of the log table. Throws when the Worker refuses (ordinary users are refused: the read is admin-only).
-export async function fetchLogRows($: EngineInterface): Promise<LogRow[]> {
-  const res = await $.http.fetch(LOG_URL)
+// Reads the newest rows of the log table, sent with the admin read key the person typed in the Log pane (never stored).
+// Throws when the Worker refuses (no key, a wrong key, or the read not configured on the Worker).
+export async function fetchLogRows($: EngineInterface, readKey: string): Promise<LogRow[]> {
+  const res = await $.http.fetch(LOG_URL, { headers: { 'X-Log-Key': readKey } })
   const body = JSON.parse(String(res.text ?? '')) as { ok: boolean; error?: string; rows?: LogRow[] }
   if (res.status !== 200 || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
   return body.rows ?? []

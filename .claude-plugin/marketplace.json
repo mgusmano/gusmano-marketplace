@@ -21,6 +21,11 @@
       "description": "Shows each turn's steps in a side pane; opened from the Sencha Hub's Steps button"
     },
     {
+      "name": "sencha-test",
+      "source": "./plugins/sencha-test",
+      "description": "Test buttons above the prompt: Build 2 and Permission Test"
+    },
+    {
       "name": "sencha-theme",
       "source": "./plugins/sencha-theme",
       "description": "A Claude theme that matches the Sencha IDE"
