@@ -14,10 +14,17 @@ import { FEEDBACK_PANE, renderFeedbackPane, openFeedbackPane } from './helpers/f
 import { DEBUG_PANE, renderDebugPane, openDebugPane } from './helpers/debugPane'
 import { LOGIN_PANE, renderLoginPane, openLoginPane, WELCOME, watchLoginState, loginIsStale, inRender, restoreSignedIn, holdPrompt, isSignedInNow, prepareLoginPane, lookupIdentity } from './helpers/loginPane'
 import { readIdentityRecord, sessionIdentity } from './helpers/identity'
-import { startUpdatePoll, updateStatusText } from './helpers/updates'
+import { readTestRow, writeTestRow } from './helpers/testRowSetting'
+import { MESSAGE_PANE, openMessagePane, renderMessagePane } from './helpers/messagePane'
+import { firstUrl, openLink, startUpdatePoll, updateStatusText } from './helpers/updates'
 
 const STEPS_PANE = 'sencha-steps'
+// the license type in parentheses after the email, e.g. " (PRO)"; '' when there is none
+const licenseParens = (type: string): string => (type === '' ? '' : ` (${type})`)
 const TREE_PANE = 'sencha-tree'
+// the id prefix of a notice placed in the transcript (a refused action); its text is keyed by the part after the prefix
+const NOTICE = 'sencha-notice'
+const NOTICE_TEXT: Record<string, string> = { enterprise: 'Only Enterprise users can use this feature' }
 let surface = ''
 let openHelpId = ''
 let turnFolder = ''
@@ -25,6 +32,8 @@ let paneChoice = 'e'
 const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 const tooltipsAtom = atom({ plugin: 'sencha-hub', key: 'tooltips' } as const, false as boolean)
 const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
+// the signed-in account's license_type, kept in step with loginAtom by the login pane
+const licenseTypeAtom = atom({ plugin: 'sencha-hub', key: 'license-type' } as const, '' as string)
 
 async function isModSkillName($: EngineInterface, name: string): Promise<boolean> {
   const skills = await loadSkillNames($)
@@ -59,6 +68,7 @@ export const register: Register = on => {
     restoreSignedIn($).catch(err => doError($, err))
     watchLoginState($)
     startUpdatePoll($)
+    await refresh($)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
@@ -119,20 +129,35 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: USAGE_PANE }, async ($, e, next) => renderUsagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
   on('ui.render', { component: 'Pane', requestId: LOG_PANE }, async ($, e, next) => renderLogPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) });
   on('ui.render', { component: 'Pane', requestId: DEBUG_PANE }, async ($, e, next) => renderDebugPane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
+  on('ui.render', { component: 'Pane', requestId: MESSAGE_PANE }, async ($, e, next) => renderMessagePane($, e)).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'Placed' }, async ($, e, next) => {
+    if (String(e.props.id).startsWith(`${NOTICE}-`)) {
+      const { Box, Text } = $.ui.resolve(e)
+      const { header } = await buildHeader($, e)
+      const kind = String(e.props.id).slice(NOTICE.length + 1).split('-')[0] ?? ''
+      return (
+        <Box key="notice" flexDirection="column" borderStyle="round" paddingX={1}>
+          <Box flexDirection="row">
+            {header}
+            <Box marginLeft={1}><Text color="#f87171">{NOTICE_TEXT[kind] ?? ''}</Text></Box>
+          </Box>
+        </Box>
+      )
+    }
     if (!String(e.props.id).startsWith(`${WELCOME}-`)) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const { header } = await buildHeader($, e)
     // the same signed-in check as the header above the prompt: a log out elsewhere counts as signed out
     const signedInAs = (await loginIsStale($)) ? '' : await read($, loginAtom)
+    const licenseSuffix = signedInAs === '' ? '' : licenseParens(String(await read($, licenseTypeAtom)))
     return (
       <Box key="welcome" flexDirection="column" borderStyle="round" paddingX={1}>
         <Box flexDirection="row">
           {header}
           {signedInAs !== ''
-            ? <Box key="welcome-line" marginLeft={1} flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{signedInAs}</Text></Box></Box>
-            : <Box key="logged-in" marginLeft={1}><Text color="#f87171">not logged in</Text></Box>}
+            ? <Box key="welcome-line" marginLeft={1} flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
+            : <Box key="logged-out" marginLeft={1}><Text color="#f87171">Logged out. Log in to continue.</Text></Box>}
         </Box>
       </Box>
     )
@@ -181,8 +206,14 @@ export const register: Register = on => {
       marginBottom = 1
     }
     const tooltipsOn = (await read($, tooltipsAtom)) === true;
+    // the fourth row's shown/hidden choice has its own store key, so it persists across sessions
+    const showTestRow = await readTestRow($);
+    const sessionId = String(await $.session.id());
     // a log out made in another session shows as not logged in here (the check itself runs after this render)
     const signedInAs = (await loginIsStale($)) ? '' : await read($, loginAtom);
+    const licenseSuffix = signedInAs === '' ? '' : licenseParens(String(await read($, licenseTypeAtom)));
+    // the first web address in the message on the status row, if any; the Open button opens it in the browser
+    const statusUrl = firstUrl(updateStatusText()) ?? '';
     const current = (await read($, skillAtom)) ?? 'e';
     const skillOptions = await loadSkillOptions($);
     const commands = await registeredCommands($);
@@ -194,6 +225,7 @@ export const register: Register = on => {
       usage: () => { openUsagePane($).catch(err => doError($, err)) },
       log: () => { openLogPane($).catch(err => doError($, err)) },
       debug: () => { openDebugPane($).catch(err => doError($, err)) },
+      message: () => { openMessagePane($).catch(err => doError($, err)) },
     }
     const paneOptions = [
       { value: 'e', label: 'open a pane...' },
@@ -202,27 +234,30 @@ export const register: Register = on => {
       { value: 'usage', label: 'Usage' },
       { value: 'log', label: 'Log' },
       { value: 'debug', label: 'Debug' },
+      { value: 'message', label: 'Message' },
     ]
     const testRow = () => (
-      <Box flexDirection="row" alignSelf="flex-start" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
+      <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={1.5} marginRight={0} marginBottom={0}>
         <Box key="pane-select">
-          <Select
+          {tip('pane-select', <Select
             key="pane-select-input"
             options={paneOptions}
             value={paneChoice}
             onSelect={(value: any) => {
               closeHelp()
               const choice = String(value)
-              paneChoice = 'e'
+              paneChoice = choice
               if (choice !== 'e') paneActions[choice]?.()
               $.ui.invalidate('ui.render')
             }}
-          />
+          />)}
         </Box>
-        {withHelp('delete-v8', <Button key="delete-v8" label="delete v8" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
+        {withHelp('delete-v8',<Button key="delete-v8" label="delete v8" onPress={() => { closeHelp(); deleteV8($).catch(err => doError($, err)) }} />)}
         {withHelp('delete-everything', <Button key="delete-everything" label="Delete" onPress={async () => { closeHelp(); await deleteEverything($, turnFolder).catch(err => doError($, err)) }} />)}
         {withHelp('reload-plugin', <Button key="reload-plugin" label="/reload-plugins" onPress={() => { closeHelp(); $.prompt.fill({ text: '/reload-plugins', mode: 'replace' }).catch(err => doError($, err)) }} />)}
         {withHelp('clear', <Button key="clear" label="/clear" onPress={() => { closeHelp(); $.prompt.fill({ text: '/clear', mode: 'replace' }).catch(err => doError($, err)) }} />)}
+        <Box key="testrow-spacer" flexGrow={1} />
+        {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
       </Box>
     )
     return (
@@ -243,8 +278,10 @@ export const register: Register = on => {
                 openFeedbackPane($).catch(err => doError($, err))
               }} />)}
             </Box>
-            {tip('about', <Button key="help" label="About" onPress={() => { closeHelp(); openAboutPane($).catch(err => doError($, err)) }} />)}
-            {helpButton('about')}
+            <Box key="about-gap" marginRight={0.5}>
+              {tip('about', <Button key="help" label="About" onPress={() => { closeHelp(); openAboutPane($).catch(err => doError($, err)) }} />)}
+              {helpButton('about')}
+            </Box>
             <Box key="tip-tooltips" flexDirection="row" marginLeft={0.5}>
               <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
               <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
@@ -253,10 +290,15 @@ export const register: Register = on => {
             </Box>
           </Box>
         </Box>
+        <Box flexDirection="row" marginTop={0.5} marginBottom={rowMarginBottom}>
+          <Text color="cyan" dimColor>{`session: ${sessionId}`}</Text>
+          <Box flexGrow={1} />
+          {tip('test-row-toggle', <Button key="test-row-toggle" label="T" dimColor={!showTestRow} onPress={() => { closeHelp(); writeTestRow($, !showTestRow).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />)}
+        </Box>
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           <Box>
             <Box marginRight={0.5}>
-              <Select
+              {tip('skill', <Select
                 key="skill"
                 options={[
                   { value: 'e', label: 'select a skill to run...' },
@@ -267,13 +309,21 @@ export const register: Register = on => {
                 onSelect={(value: any, e: any) => {
                   update($, skillAtom, () => value)
                 }}
-              />
+              />)}
             </Box>
             {tip('run-skill', <Button key="run-skill" label="Run" onPress={() => {
               closeHelp()
               current === 'e'
                 ? $.ui.log('Select a skill first')
                 : void (async () => {
+                  // the Ext JS upgrade is for Enterprise accounts only
+                  const skillName = current.replace(/^\//, '')
+                  const isUpgrade = skillName === 'extjs-upgrade' || skillName.endsWith(':extjs-upgrade')
+                  if (isUpgrade && String(await read($, licenseTypeAtom)) !== 'ENT') {
+                    $.ui.toast('Only Enterprise users can use this feature.')
+                    await $.ui.place({ id: `${NOTICE}-enterprise-${Date.now()}` }).catch(err => doError($, err))
+                    return
+                  }
                   if ((await read($, loginAtom)) !== '') {
                     // each plugin opens its own pane (the host refuses another plugin's pane id): Tree first, Steps second, then the skill
                     await $.command.run({ command: TREE_PANE, args: '' }).catch(err => doError($, err))
@@ -286,18 +336,22 @@ export const register: Register = on => {
           </Box>
           <Box flexGrow={1}></Box>
           <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
-          {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
         </Box>
-        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={0} marginRight={0} marginBottom={rowMarginBottom}>
+        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
           {updateStatusText() !== ''
-            ? <Box key="update-status" flexDirection="row" marginRight={1}><Text color="#fb923c">{updateStatusText()}</Text></Box>
+            ? <Box key="update-status" flexDirection="row" alignItems="center" marginRight={1}>
+              <Text color="#fb923c">{updateStatusText()}</Text>
+              {statusUrl !== ''
+                ? <Box key="open-link" marginLeft={1}><Button label="Open" onPress={() => { openLink($, statusUrl).catch(err => doError($, err)) }} /></Box>
+                : null}
+            </Box>
             : null}
           <Box flexGrow={1} />
           {signedInAs !== ''
-            ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{signedInAs}</Text></Box></Box>
+            ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
             : <Box key="logged-in"><Text color="#f87171">not logged in</Text></Box>}
         </Box>
-        {testRow()}
+        {showTestRow ? testRow() : null}
         {e.surface === 'vscode'
           ? <Box marginTop={0.5} height={1}><Text size="caption" color="#fb923c">{openHelp !== '' && HELP_TEXT[openHelp] !== undefined ? HELP_TEXT[openHelp] : ''}</Text></Box>
           : openHelp !== '' && HELP_TEXT[openHelp] !== undefined

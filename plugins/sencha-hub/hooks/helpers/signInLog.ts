@@ -8,7 +8,10 @@ import { writeLog } from './debug'
 // A failure to write never stops the sign-in itself.
 export async function signInLog($: EngineInterface, cause: string, outcome: string, data?: unknown): Promise<void> {
   try {
-    await writeLog($, `sign-in | ${cause} | ${outcome}`, data)
+    // every line names the session it came from, so two sessions' entries can be told apart
+    const sessionId = await $.session.id()
+    const body = data && typeof data === 'object' && !Array.isArray(data) ? data : { data }
+    await writeLog($, `sign-in | ${cause} | ${outcome}`, { sessionId, ...body })
   }
   catch {
     // the log is a record only; a write failure is not a sign-in failure

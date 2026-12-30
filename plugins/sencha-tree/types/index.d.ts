@@ -25,8 +25,6 @@ declare module 'claude-code' {
       selected: Shaped<Paths>
       // edited files the person has switched to show in full, rather than as a diff
       entireFile: Shaped<Paths>
-      // the folder the pane shows, fixed when the session starts
-      pinned: Shaped<Paths>
       // each edited file's text from before this session first changed it
       baselines: Shaped<Baseline[]>
       // bumped when the disk changed, so the pane redraws

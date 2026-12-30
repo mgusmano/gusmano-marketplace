@@ -39,7 +39,8 @@ export type SenchaAccount = Record<string, unknown>
 
 // success with the account data (and the token, for Pro and Enterprise), or an error message the form shows
 // entitlement: the signed Pro or Enterprise token the client checks offline (absent for trials)
-export type SenchaLoginResult = { success: boolean; data?: SenchaAccount; token?: string; entitlement?: string; error?: string }
+// answered: the Worker replied with a refusal (its error is shown), as opposed to a network failure
+export type SenchaLoginResult = { success: boolean; data?: SenchaAccount; token?: string; entitlement?: string; error?: string; answered?: boolean }
 
 export type AccountType = 'trial' | 'pro' | 'enterprise'
 
@@ -70,7 +71,7 @@ async function post($: EngineInterface, url: string, body: unknown, fail: string
     if (reply?.ok === true && reply.data) {
       return { success: true, data: reply.data, token: reply.token, entitlement: reply.entitlement }
     }
-    return { success: false, error: reply?.error ?? `${fail} (HTTP ${res.status}).` }
+    return { success: false, error: reply?.error ?? `${fail} (HTTP ${res.status}).`, answered: reply !== undefined }
   }
   catch (err: any) {
     return { success: false, error: `${fail}: ${err?.message ?? String(err)}` }

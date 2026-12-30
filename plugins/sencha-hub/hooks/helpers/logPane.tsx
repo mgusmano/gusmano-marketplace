@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { doError } from '../../common'
 import { buildHeader } from './header'
 import { type LogRow, fetchLogRows } from './logApi'
+import { applyMaskedInput, maskedDisplay } from './maskedKey'
 
 // the Log pane's id, opened from the Log button and closed from its close button
 export const LOG_PANE = 'sencha-log'
@@ -65,7 +66,7 @@ async function getLog($: EngineInterface) {
 
 // Opens the Log pane. Its rows load when Get is pressed, as before.
 export async function openLogPane($: EngineInterface) {
-  await $.ui.open({ id: LOG_PANE, title: 'Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+  await $.ui.open({ id: LOG_PANE, title: 'Activity Log', focus: true, closeOnEscape: true }).catch(err => doError($, err))
 }
 
 // Renders the Log pane: the Get and close buttons, then the rows as a table (or the status text when there are none).
@@ -73,7 +74,7 @@ export async function renderLogPane($: EngineInterface, e: any) {
   const { Box, Text, Button, Input } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <Box flexDirection="column">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />
@@ -84,9 +85,9 @@ export async function renderLogPane($: EngineInterface, e: any) {
         <Input
           key="log-key"
           placeholder="admin read key"
-          value={logKey}
-          onInput={(value: string) => { logKey = value }}
-          onSubmit={(value: string) => { logKey = value; getLog($).catch(err => doError($, err)) }}
+          value={maskedDisplay(logKey)}
+          onInput={(value: string) => { logKey = applyMaskedInput(logKey, value); $.ui.invalidate('ui.render') }}
+          onSubmit={(value: string) => { logKey = applyMaskedInput(logKey, value); getLog($).catch(err => doError($, err)) }}
         />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>

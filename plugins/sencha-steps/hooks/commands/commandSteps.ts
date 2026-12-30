@@ -9,7 +9,7 @@ export async function commandSteps($: any): Promise<{ text: string }> {
     return { text: 'Steps pane could not open: no surface is attached' }
   }
   try {
-    const opened = await $.ui.open({ id: PANE, title: 'Steps', focus: true, columns: 320 })
+    const opened = await $.ui.open({ id: PANE, title: 'Skill Steps List', focus: true, columns: 320 })
     if (!opened.isPlaced) return { text: `Steps pane waiting: ${opened.reason}` }
   } catch {
     return { text: 'Steps pane could not open: no surface is attached' }

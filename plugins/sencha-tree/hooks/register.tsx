@@ -37,16 +37,16 @@ const changed = atom({ plugin: 'sencha-tree', key: 'changed' } as const, [], { s
 // These root folders start closed; every other folder is shown open.
 const closed = atom({ plugin: 'sencha-tree', key: 'closed' } as const, ['.claude', '.opencode', 'ext'], { shape: 'paths-2' })
 // Folders an edit must never open on its own: an edit inside them leaves them closed.
-const STAY_CLOSED = ['ext']
+// Any folder named EXT (any letter case, at any depth) and everything under it: never read into the tree, never opened.
+const staysClosed = (path: string) => path.split('/').some(part => part.toLowerCase() === 'ext')
 // The folders an edit to `path` opens: its ancestors, minus the ones that stay closed.
-const toOpen = (path: string) => ancestors(path).filter(d => !STAY_CLOSED.includes(d))
+const toOpen = (path: string) => ancestors(path).filter(d => !staysClosed(d))
 const rev = atom({ plugin: 'sencha-tree', key: 'rev' } as const, 0, { shape: 'rev-1' })
 const selected = atom({ plugin: 'sencha-tree', key: 'selected' } as const, [], { shape: 'paths-1' })
 // Edited files the person has switched to show in full, rather than as a diff.
 const entireFile = atom({ plugin: 'sencha-tree', key: 'entireFile' } as const, [], { shape: 'paths-1' })
 // The folder the pane shows, fixed when the session starts. Only this folder is listed,
 // even if the session's working folder moves (a shell `cd`, or a folder a command creates).
-const pinned = atom({ plugin: 'sencha-tree', key: 'pinned' } as const, [], { shape: 'paths-1' })
 // the email of the account signed in from sencha-hub's Login pane ('' when signed out): read only, never written here
 const loginAtom = atom({ plugin: 'sencha-hub', key: 'login' } as const, '' as string)
 // Kept in an atom, not a module variable: a reload of the plugin's code empties module variables.
@@ -76,14 +76,10 @@ async function cwd($: EngineInterface) {
   return (await $.session.cwd()).replace(/\/+$/, '')
 }
 
-// The folder the pane was opened on. Falls back to the working folder only if none was pinned yet.
+// The root is always this session's working folder. It is not stored: a shared store would let another session
+// (a pre-started spare session runs in its own folder) set it for this one.
 async function pinnedRoot($: EngineInterface) {
-  const [root] = await read($, pinned)
-  if (root !== undefined) return root
-  const start = await cwd($)
-  await update($, pinned, () => [start])
-
-  return start
+  return cwd($)
 }
 
 function relative(root: string, path: string) {
@@ -130,8 +126,8 @@ async function walk(
     const path = dir === '' ? entry.name : `${dir}/${entry.name}`
     const isDir = entry.kind === 'dir'
     out.push({ path, name: entry.name, depth, isDir })
-    // a folder in STAY_CLOSED (ext) is never read into the tree, even when it is open in the stored state
-    if (isDir && !closedDirs.has(path) && !STAY_CLOSED.includes(path) && out.length < 2000) {
+    // the EXT folder and its subfolders are never read into the tree, even when it is open in the stored state
+    if (isDir && !closedDirs.has(path) && !staysClosed(path) && out.length < 2000) {
       await walk($, root, closedDirs, path, depth + 1, out)
     }
   }
@@ -182,8 +178,8 @@ async function scan($: EngineInterface, root: string) {
       if (stamps.size >= SCAN_LIMIT) break
       const path = dir === '' ? entry.name : `${dir}/${entry.name}`
       stamps.set(path, `${entry.kind}|${entry.size}|${entry.mtimeMs}`)
-      // STAY_CLOSED folders (ext) are not listed, so a shell scan does not read a whole framework folder
-      if (entry.kind === 'dir' && !STAY_CLOSED.includes(path)) queue.push(path)
+      // the EXT folder and its subfolders are not listed, so a shell scan does not read a whole framework folder
+      if (entry.kind === 'dir' && !staysClosed(path)) queue.push(path)
     }
   }
 
@@ -254,7 +250,7 @@ async function openPane($: EngineInterface) {
   const surfaces = await $.session.surfaces().catch(() => [])
   if (surfaces.length === 0) return false
   try {
-    await $.ui.open({ id: PANE, title: TITLE, focus: true })
+    await $.ui.open({ id: PANE, title: 'Project File Tree', focus: true })
     return true
   } catch {
     return false
@@ -326,8 +322,6 @@ async function changeFor($: EngineInterface, root: string, path: string) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     listings.clear()
-    const start = await cwd($)
-    await update($, pinned, () => [start])
     await $.command.register({
       name: 'sencha-tree',
       description: 'Show the project file tree in a side pane',
@@ -547,14 +541,15 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
+        {/* the header row holds the close button at its right, as in the other panes */}
         <Box flexDirection="row" marginBottom={1}>
           <Header Box={Box} Text={Text} Svg={Svg} Image={Image} logo={logo} name={TITLE} version={version} />
+          <Box flexGrow={1} />
+          <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />
         </Box>
         <Box flexDirection="row" gap={1} alignItems="center">
           {/* <Text dimColor>auto-refresh {POLL_MS / 1000}s</Text> */}
           <Text dimColor wrap="truncate-start">{root}</Text>
-          <Box flexGrow={1} />
-          <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />
         </Box>
         {/* <Text dimColor wrap="truncate-start">{root}</Text> */}
 
@@ -587,8 +582,8 @@ export const register: Register = on => {
                 <Box width={row.depth * 2} />
                 <Box width={3}>
                   {row.isDir
-                    ? STAY_CLOSED.includes(row.path)
-                      ? <Text dimColor>▶</Text>
+                    ? staysClosed(row.path)
+                      ? <Button key={`fold:${row.path}`} plain disabled label="▶" onPress={() => undefined} />
                       : <Button key={`fold:${row.path}`} plain label={isOpen ? '▼' : '▶'} onPress={() => toggle(row.path)} />
                     : phase
                       ? ripple(`status:${row.path}`, phase)
@@ -600,7 +595,7 @@ export const register: Register = on => {
                   key={`name:${row.path}`}
                   plain
                   label={row.isDir ? `${row.name}/` : row.name}
-                  onPress={() => row.isDir ? (STAY_CLOSED.includes(row.path) ? undefined : toggle(row.path)) : update($, selected, () => [row.path])}
+                  onPress={() => row.isDir ? (staysClosed(row.path) ? undefined : toggle(row.path)) : update($, selected, () => [row.path])}
                 />
                 {row.isDir && phase && <Box marginLeft={1}>{ripple(`dir:${row.path}`, phase)}</Box>}
                 {!row.isDir && phase && <Text color={LOOK[phase].text} italic>{'  '}{LOOK[phase].label}</Text>}

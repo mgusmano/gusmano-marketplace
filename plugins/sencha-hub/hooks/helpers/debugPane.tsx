@@ -78,7 +78,7 @@ export function stopTail() {
 
 // opens the debug pane and starts following the log
 export async function openDebugPane($: EngineInterface) {
-  await $.ui.open({ id: DEBUG_PANE, title: 'Debug', focus: true, closeOnEscape: true })
+  await $.ui.open({ id: DEBUG_PANE, title: 'Debug Console', focus: true, closeOnEscape: true })
   startTail($)
 }
 
@@ -87,7 +87,7 @@ export async function renderDebugPane($: EngineInterface, e: any) {
   const { Box, Text, Button } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <Box flexDirection="column">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />

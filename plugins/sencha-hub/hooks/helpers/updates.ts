@@ -15,6 +15,18 @@ export function updateStatusText(): string {
   return latestMessage
 }
 
+// the first web address in the message, or null when there is none (the message may hold raw HTML, so the
+// match stops at quotes, angle brackets and spaces)
+export function firstUrl(text: string): string | null {
+  const match = text.match(/https?:\/\/[^\s<>"']+/i)
+  return match ? match[0].replace(/[.,;:!?)]+$/, '') : null
+}
+
+// opens a web address in the default browser (macOS `open`; the URL is passed as an argument, not through a shell)
+export async function openLink($: EngineInterface, url: string): Promise<void> {
+  await $.process.run(['open', url])
+}
+
 // asks the Worker for its newest message once; a failed check leaves the shown line as it was
 async function checkUpdates($: EngineInterface): Promise<void> {
   const res = await $.http.fetch(`${LOG_URL}/latest`, { method: 'GET' })
@@ -30,7 +42,10 @@ async function checkUpdates($: EngineInterface): Promise<void> {
 export function startUpdatePoll($: EngineInterface): void {
   if (pollStarted) return
   pollStarted = true
+  // ask once right away, so the line is filled at session start instead of after the first interval
+  checkUpdates($).catch(err => doError($, err))
   ;(globalThis as any).setInterval(() => {
+    //$.ui.log(`checkUpdates`)
     checkUpdates($).catch(err => doError($, err))
   }, UPDATE_POLL_MS)
 }

@@ -16,4 +16,7 @@ export const HELP_TEXT: Record<string, string> = {
   'refresh-footer': 'Refreshes the footer numbers: tokens, context window, percent and cost.',
   'build': 'Runs the Build command: starts a Sencha app build in the current folder.',
   'permission-test': 'Runs the Permission test command: asks you to confirm a test setting, then runs the check.',
+  'test-row-toggle': 'Shows or hides the fourth row above the prompt: pane select, delete v8, Delete, /reload-plugins, /clear and refresh.',
+  'pane-select': 'Opens a pane: Steps, Tree, Usage, Log or Debug.',
+  'skill': 'Picks the skill that the Run button starts.',
 }

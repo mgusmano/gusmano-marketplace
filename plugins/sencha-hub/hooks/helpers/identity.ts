@@ -8,7 +8,8 @@ import type { SessionIdentity } from './sessionLog'
 // ('' when signed out). Only this key is used, for every session.
 export const IDENTITY_KEY = 'sencha-hub.identity'
 
-export type IdentityRecord = { name: string; gitname: string; email: string; token: string }
+// trialEmail is the email of a signed-in trial ('' otherwise): a trial has no token, so it is checked again with its email on the next start
+export type IdentityRecord = { name: string; gitname: string; email: string; token: string; trialEmail: string }
 
 // the record as stored, or null when nothing is stored yet
 export async function readIdentityRecord($: EngineInterface): Promise<IdentityRecord | null> {
@@ -16,14 +17,14 @@ export async function readIdentityRecord($: EngineInterface): Promise<IdentityRe
   if (typeof raw !== 'string' || raw === '') return null
   try {
     const r = JSON.parse(raw) as Partial<IdentityRecord>
-    return { name: String(r.name ?? ''), gitname: String(r.gitname ?? ''), email: String(r.email ?? ''), token: String(r.token ?? '') }
+    return { name: String(r.name ?? ''), gitname: String(r.gitname ?? ''), email: String(r.email ?? ''), token: String(r.token ?? ''), trialEmail: String(r.trialEmail ?? '') }
   }
   catch { return null }
 }
 
 // merges the given fields into the record, keeping the rest
 export async function writeIdentityRecord($: EngineInterface, patch: Partial<IdentityRecord>): Promise<void> {
-  const current = (await readIdentityRecord($)) ?? { name: '', gitname: '', email: '', token: '' }
+  const current = (await readIdentityRecord($)) ?? { name: '', gitname: '', email: '', token: '', trialEmail: '' }
   await $.store.set(IDENTITY_KEY, JSON.stringify({ ...current, ...patch }))
 }
 

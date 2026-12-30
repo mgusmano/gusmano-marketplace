@@ -22,7 +22,7 @@ export async function loadUsage($: EngineInterface) {
 // reads the usage and opens the pane (the Usage button)
 export async function openUsagePane($: EngineInterface) {
   await loadUsage($)
-  $.ui.open({ id: USAGE_PANE, title: 'Usage', focus: true, closeOnEscape: true }).catch(err => doError($, err))
+  $.ui.open({ id: USAGE_PANE, title: 'Usage Statistics', focus: true, closeOnEscape: true }).catch(err => doError($, err))
 }
 
 // The pane refuses a tree over 20,000 nodes, so each JSON line is one Text node (no per-token children).
@@ -37,11 +37,11 @@ export async function renderUsagePane($: EngineInterface, e: any) {
   const { Box, Markdown, Button, Text } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <Box flexDirection="column">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />
-        <Button key="close-usage" label="close" role="dismiss" onPress={() => { $.ui.close({ id: USAGE_PANE }).catch(err => doError($, err)) }} />
+        <Button key="close-usage" label="close" onPress={() => { $.ui.close({ id: USAGE_PANE }).catch(err => doError($, err)) }} />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
         <Button key="refresh-usage" label="refresh" onPress={() => { loadUsage($).catch(err => doError($, err)) }} />

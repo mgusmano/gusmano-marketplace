@@ -34,6 +34,7 @@ declare module 'claude-code' {
       skill: string | null
       tooltips: boolean
       login: string
+      'license-type': string
     }
   }
   // The extjs-tools server is this mod's own, so it is never connected when the

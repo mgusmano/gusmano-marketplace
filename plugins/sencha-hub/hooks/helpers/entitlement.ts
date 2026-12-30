@@ -71,10 +71,21 @@ export async function keptEntitlementToken($: EngineInterface): Promise<string> 
 
 // Whether a kept entitlement exists in the plugin-wide identity record. The store is shared by every session, so this tells whether anyone is still logged in.
 export async function keptEntitlementPresent($: EngineInterface): Promise<boolean> {
-  return ((await readIdentityRecord($))?.token ?? '') !== ''
+  const record = await readIdentityRecord($)
+  return (record?.token ?? '') !== '' || (record?.trialEmail ?? '') !== ''
+}
+
+// The email of the signed-in trial, kept so it can be checked again on the next start ('' when none).
+export async function keptTrialEmail($: EngineInterface): Promise<string> {
+  return (await readIdentityRecord($))?.trialEmail ?? ''
+}
+
+// Keeps the email of a signed-in trial.
+export async function saveTrialEmail($: EngineInterface, email: string): Promise<void> {
+  await writeIdentityRecord($, { trialEmail: email })
 }
 
 // Forgets the kept entitlement (sign-out, or a rejected one).
 export async function clearEntitlement($: EngineInterface): Promise<void> {
-  await writeIdentityRecord($, { token: '' })
+  await writeIdentityRecord($, { token: '', trialEmail: '' })
 }

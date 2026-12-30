@@ -12,11 +12,11 @@ export type LogRow = { id: number; timestamp?: string | null; email?: string | n
 export type LogRowInput = { name?: string; gitname?: string; email?: string; timestamp: string; feedback: string }
 
 // Adds one row to the log table, sent with the sign-in token: the one given, else the kept one. Returns the HTTP status and body text.
-export async function postLogRow($: EngineInterface, row: LogRowInput, given?: string): Promise<{ status: number; text: string }> {
+export async function postLogRow($: EngineInterface, row: LogRowInput, given?: string, extraHeaders?: Record<string, string>): Promise<{ status: number; text: string }> {
   const token = given || (await keptEntitlementToken($))
   const res = await $.http.fetch(LOG_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(extraHeaders ?? {}) },
     body: JSON.stringify(row),
   })
   return { status: res.status, text: String(res.text ?? '') }

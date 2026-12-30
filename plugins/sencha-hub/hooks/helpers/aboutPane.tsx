@@ -7,7 +7,7 @@ export const ABOUT_PANE = 'sencha-about'
 
 // opens the about pane
 export async function openAboutPane($: EngineInterface) {
-  await $.ui.open({ id: ABOUT_PANE, title: 'About Sencha', focus: true, closeOnEscape: true })
+  await $.ui.open({ id: ABOUT_PANE, title: 'About Sencha Hub', focus: true, closeOnEscape: true })
 }
 
 // the help text the About pane shows
@@ -45,11 +45,11 @@ export async function renderAboutPane($: EngineInterface, e: any) {
   const { Box, Button, Markdown } = $.ui.resolve(e)
   const { header } = await buildHeader($, e)
   return (
-    <Box flexDirection="column" paddingX={1}>
+    <Box flexDirection="column">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />
-        <Button key="close-about" label="close" role="dismiss" onPress={() => { $.ui.close({ id: ABOUT_PANE }).catch(err => doError($, err)) }} />
+        <Button key="close-about" label="close" onPress={() => { $.ui.close({ id: ABOUT_PANE }).catch(err => doError($, err)) }} />
       </Box>
       <Markdown text={ABOUT_MARKDOWN} />
     </Box>

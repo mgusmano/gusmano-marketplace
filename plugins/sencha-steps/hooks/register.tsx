@@ -157,7 +157,7 @@ export const register: Register = on => {
       // the Tree runs its own command, so its listing and polling start; opening its pane by id alone left it empty.
       // It opens first, and fails quietly if the sencha-tree plugin is not loaded.
       // Steps opens its own pane; Sencha Hub opens the Tree pane (the host refuses another plugin's pane id)
-      Promise.resolve($.ui.open({ id: PANE, title: 'Steps', columns: 200 }))
+      Promise.resolve($.ui.open({ id: PANE, title: 'Skill Steps List', columns: 200 }))
         .catch(err => $.ui.log(`steps pane open at turn.start failed: ${err?.message ?? String(err)}`))
     }
     else {
@@ -365,7 +365,6 @@ export const register: Register = on => {
           <Box marginRight={0.5}>
             {tip('clear', <Button key="clear" label="clear" onPress={() => clearAll($).catch(err => doError($, err))} />)}
           </Box>
-          {tip('close', <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />)}
         </Box>
       )
       const third = (Button: any) => (
@@ -394,6 +393,8 @@ export const register: Register = on => {
           <Box flexDirection="column">
             <Box flexDirection="row">
               {header}
+              <Box flexGrow={1} />
+              {tip('close', <Button key="close" label="close" onPress={() => $.ui.close({ id: PANE }).catch(() => undefined)} />)}
             </Box>
             <Box marginTop={1}><Text color="cyan" dimColor>{`session: ${sessionId}`}</Text></Box>
             {top(Button)}
