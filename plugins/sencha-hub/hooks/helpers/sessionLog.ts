@@ -50,14 +50,14 @@ export async function logSessionStart($: EngineInterface, surface: string): Prom
   }
 
   const identity = { name: String(json.name ?? ''), gitname: String(json.gitname ?? ''), email: String(json.email ?? '') }
-  // mjglog await postLogRow($, { ...identity, timestamp, feedback: text })
-  $.ui.log(`postLogRow is commented out`)
-  reportFork($, [
-    'Session identity lookup (model fork) finished.',
-    `Asked for: name, email, gitname (effort low, no tools).`,
-    `Found: name="${identity.name}", email="${identity.email}", gitname="${identity.gitname}".`,
-    'This is the model\'s answer, not a checked value. The email pre-fills the login form only.',
-    'Saved to the plugin identity record (sencha-hub.identity).',
-  ])
+  await postLogRow($, { ...identity, timestamp, feedback: text })
+  //$.ui.log(`postLogRow is commented out`)
+  // reportFork($, [
+  //   'Session identity lookup (model fork) finished.',
+  //   `Asked for: name, email, gitname (effort low, no tools).`,
+  //   `Found: name="${identity.name}", email="${identity.email}", gitname="${identity.gitname}".`,
+  //   'This is the model\'s answer, not a checked value. The email pre-fills the login form only.',
+  //   'Saved to the plugin identity record (sencha-hub.identity).',
+  // ])
   return identity
 }
