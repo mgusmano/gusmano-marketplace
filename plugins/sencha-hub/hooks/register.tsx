@@ -171,7 +171,7 @@ export const register: Register = on => {
     const columns = e.viewport?.columns
     if (columns !== undefined && columns !== lastPromptColumns) {
       lastPromptColumns = columns
-      $.ui.log(`sencha-hub: width above prompt is now ${columns} columns`)
+      //$.ui.log(`sencha-hub: width above prompt is now ${columns} columns`)
     }
     surface = e.surface
     const footer = await footerText($)
@@ -246,6 +246,7 @@ export const register: Register = on => {
       { value: 'message', label: 'Message' },
     ]
     const testRow = () => (
+      <Box flexDirection="column">
       <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={1.5} marginRight={0} marginBottom={0}>
         <Box key="pane-select">
           {tip('pane-select', <Select
@@ -268,14 +269,18 @@ export const register: Register = on => {
         <Box key="testrow-spacer" flexGrow={1} />
         {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
       </Box>
+      <Box key="testrow-session" flexDirection="row" marginTop={0.5}>
+        <Text color="cyan" dimColor>{`session: ${sessionId}`}</Text>
+      </Box>
+      </Box>
     )
     return (
-      <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={marginBottom}>
+      <Box flexDirection="column" marginLeft={0} marginTop={0} marginBottom={showTestRow ? 0 : marginBottom}>
         <Box flexDirection="row" marginBottom={rowMarginBottom}>
           {header}
           <Box flexGrow={1} />
           <Box marginLeft={1}>
-            {(columns === undefined || columns >= 60) ? <Box key="wide-buttons" flexDirection="row">
+            {(columns === undefined || columns >= 65) ? <Box key="wide-buttons" flexDirection="row">
             <Box key="login-gap" marginRight={0.5}>
               {withHelp('login', <Button key="login" label="Log In" onPress={() => {
                 closeHelp();
@@ -293,7 +298,7 @@ export const register: Register = on => {
               {helpButton('about')}
             </Box>
             <Box key="tip-tooltips" flexDirection="row" marginLeft={0.5}>
-              <Button key="tooltips" label={tooltipsOn ? '? on' : '? off'} dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
+              <Button key="tooltips" label="?" dimColor={!tooltipsOn} onPress={() => { closeHelp(); update($, tooltipsAtom, () => !tooltipsOn).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />
               <Box position="absolute" top={0} left={0} width={0} display="none" hover={{ display: 'flex' }}>
                 <Text size="body">{tooltipsOn ? 'Tooltips are on. Click to turn them off.' : 'Tooltips are off. Click to turn them on.'}</Text>
               </Box>
@@ -301,11 +306,6 @@ export const register: Register = on => {
             </Box> : null}
           </Box>
         </Box>
-        {(columns === undefined || columns >= 60) ? <Box flexDirection="row" marginTop={0.5} marginBottom={rowMarginBottom}>
-          <Text color="cyan" dimColor>{`session: ${sessionId}`}</Text>
-          <Box flexGrow={1} />
-          {tip('test-row-toggle', <Button key="test-row-toggle" label="T" dimColor={!showTestRow} onPress={() => { closeHelp(); writeTestRow($, !showTestRow).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />)}
-        </Box> : null}
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           <Box>
             <Box marginRight={0.5}>
@@ -346,14 +346,20 @@ export const register: Register = on => {
             {helpButton('run-skill')}
           </Box>
           <Box flexGrow={1}></Box>
-          {(columns === undefined || columns >= 60) ? <Text size="caption" color="#fb923c" dimColor>{footer}</Text> : null}
+          {(columns === undefined || columns >= 65) ? <Text size="caption" color="#fb923c" dimColor>{footer}</Text> : null}
         </Box>
         <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={0.5} marginRight={0} marginBottom={0}>
           {signedInAs !== ''
             ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
             : <Box key="logged-in"><Text color="#f87171">not logged in</Text></Box>}
+          <Box flexGrow={1} />
+          {(columns === undefined || columns >= 65)
+            ? <Box key="test-toggle-gap">
+              {tip('test-row-toggle', <Button key="test-row-toggle" label="T" dimColor={!showTestRow} onPress={() => { closeHelp(); writeTestRow($, !showTestRow).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />)}
+            </Box>
+            : null}
         </Box>
-        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={0.5} marginRight={0} marginBottom={0}>
+        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={1} marginRight={0} marginBottom={0}>
           {updateStatusText() !== ''
             ? <Box key="update-status" flexDirection="row" alignItems="center" flexGrow={1} borderStyle="round" paddingX={1}>
               <Text color="#c084fc" italic>{updateStatusText()}</Text>
@@ -363,13 +369,13 @@ export const register: Register = on => {
             </Box>
             : null}
         </Box>
-        {showTestRow ? testRow() : null}
+        {showTestRow && (columns === undefined || columns >= 65) ? testRow() : null}
         {e.surface === 'vscode'
           ? <Box marginTop={0.5} height={1}><Text size="caption" color="#fb923c">{openHelp !== '' && HELP_TEXT[openHelp] !== undefined ? HELP_TEXT[openHelp] : ''}</Text></Box>
           : openHelp !== '' && HELP_TEXT[openHelp] !== undefined
             ? <Box marginTop={0.5}><Text size="caption" color="#fb923c">{HELP_TEXT[openHelp]}</Text></Box>
             : null}
-        {beneath}
+        {showTestRow ? null : beneath}
       </Box>
     )
   })).catch(($, e, next) => { doError($, e, next); return next(e) });
