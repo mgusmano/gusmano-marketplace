@@ -28,6 +28,8 @@ const NOTICE_TEXT: Record<string, string> = { enterprise: 'Only Enterprise users
 let surface = ''
 let openHelpId = ''
 let turnFolder = ''
+// the last width of the area above the prompt, so a width change is logged once
+let lastPromptColumns = -1
 let paneChoice = 'e'
 const skillAtom = atom({ plugin: 'sencha-hub', key: 'skill' } as const, 'e')
 const tooltipsAtom = atom({ plugin: 'sencha-hub', key: 'tooltips' } as const, false as boolean)
@@ -165,6 +167,12 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => inRender(async () => {
+    // a redraw after the panel width changes carries the new width; log it only when it differs from the last one
+    const columns = e.viewport?.columns
+    if (columns !== undefined && columns !== lastPromptColumns) {
+      lastPromptColumns = columns
+      $.ui.log(`sencha-hub: width above prompt is now ${columns} columns`)
+    }
     surface = e.surface
     const footer = await footerText($)
     const ui = $.ui.resolve(e);
@@ -267,6 +275,7 @@ export const register: Register = on => {
           {header}
           <Box flexGrow={1} />
           <Box marginLeft={1}>
+            {(columns === undefined || columns >= 60) ? <Box key="wide-buttons" flexDirection="row">
             <Box key="login-gap" marginRight={0.5}>
               {withHelp('login', <Button key="login" label="Log In" onPress={() => {
                 closeHelp();
@@ -289,13 +298,14 @@ export const register: Register = on => {
                 <Text size="body">{tooltipsOn ? 'Tooltips are on. Click to turn them off.' : 'Tooltips are off. Click to turn them on.'}</Text>
               </Box>
             </Box>
+            </Box> : null}
           </Box>
         </Box>
-        <Box flexDirection="row" marginTop={0.5} marginBottom={rowMarginBottom}>
+        {(columns === undefined || columns >= 60) ? <Box flexDirection="row" marginTop={0.5} marginBottom={rowMarginBottom}>
           <Text color="cyan" dimColor>{`session: ${sessionId}`}</Text>
           <Box flexGrow={1} />
           {tip('test-row-toggle', <Button key="test-row-toggle" label="T" dimColor={!showTestRow} onPress={() => { closeHelp(); writeTestRow($, !showTestRow).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />)}
-        </Box>
+        </Box> : null}
         <Box flexDirection="row" gap={0.5} marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={rowMarginBottom}>
           <Box>
             <Box marginRight={0.5}>
@@ -336,21 +346,22 @@ export const register: Register = on => {
             {helpButton('run-skill')}
           </Box>
           <Box flexGrow={1}></Box>
-          <Text size="caption" color="#fb923c" dimColor>{footer}</Text>
+          {(columns === undefined || columns >= 60) ? <Text size="caption" color="#fb923c" dimColor>{footer}</Text> : null}
         </Box>
-        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={rowMarginTop} marginRight={0} marginBottom={0}>
+        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={0.5} marginRight={0} marginBottom={0}>
+          {signedInAs !== ''
+            ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
+            : <Box key="logged-in"><Text color="#f87171">not logged in</Text></Box>}
+        </Box>
+        <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={0.5} marginRight={0} marginBottom={0}>
           {updateStatusText() !== ''
-            ? <Box key="update-status" flexDirection="row" alignItems="center" marginRight={1}>
-              <Text color="#fb923c">{updateStatusText()}</Text>
+            ? <Box key="update-status" flexDirection="row" alignItems="center" flexGrow={1} borderStyle="round" paddingX={1}>
+              <Text color="#c084fc" italic>{updateStatusText()}</Text>
               {statusUrl !== ''
                 ? <Box key="open-link" marginLeft={1}><Button label="Open" onPress={() => { openLink($, statusUrl).catch(err => doError($, err)) }} /></Box>
                 : null}
             </Box>
             : null}
-          <Box flexGrow={1} />
-          {signedInAs !== ''
-            ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
-            : <Box key="logged-in"><Text color="#f87171">not logged in</Text></Box>}
         </Box>
         {showTestRow ? testRow() : null}
         {e.surface === 'vscode'

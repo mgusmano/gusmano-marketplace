@@ -97,6 +97,7 @@ export async function renderMessagePane($: EngineInterface, e: any) {
         <Input
           key="message-draft"
           placeholder="type the new message"
+          rows={4}
           value={draft}
           onInput={(value: string) => { draft = value }}
           onSubmit={(value: string) => { draft = value; saveMessage($).catch(err => doError($, err)) }}
