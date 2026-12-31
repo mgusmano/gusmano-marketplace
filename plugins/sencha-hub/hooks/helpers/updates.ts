@@ -22,9 +22,10 @@ export function firstUrl(text: string): string | null {
   return match ? match[0].replace(/[.,;:!?)]+$/, '') : null
 }
 
-// opens a web address in the default browser (macOS `open`; the URL is passed as an argument, not through a shell)
+// opens a web address in the default browser (macOS `open`, Windows `explorer.exe`; the URL is passed as an argument, not through a shell)
 export async function openLink($: EngineInterface, url: string): Promise<void> {
-  await $.process.run(['open', url])
+  const { platform } = await $.session.info()
+  await $.process.run(platform === 'windows' ? ['explorer.exe', url] : ['open', url])
 }
 
 // asks the Worker for its newest message once; a failed check leaves the shown line as it was

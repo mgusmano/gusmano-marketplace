@@ -4,8 +4,8 @@ import type { EngineInterface } from 'claude-code'
 export async function commandBuild($: EngineInterface): Promise<{ text: string }> {
   $.ui.toast('in commandBuild')
   // the absolute path of the current folder, the same way deleteV8 works on the current folder
-  const { stdout } = (await $.process.run(['pwd'])) as { stdout: string }
-  const cwd = stdout.trim()
+  // $.session.cwd() asks the host for the folder; `pwd` is not a program on Windows
+  const cwd = (await $.session.cwd()).trim()
   const tool = 'mcp__plugin_sencha-hub_extjs-tools__sencha-app-build'
   // The generated MCP result union exceeds TypeScript's instantiation depth for this dynamic call.
   // @ts-ignore

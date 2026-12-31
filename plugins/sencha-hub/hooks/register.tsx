@@ -106,8 +106,9 @@ export const register: Register = on => {
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('turn.start', async ($, e, next) => {
-    Promise.resolve($.process.run(['pwd']))
-      .then(res => { turnFolder = String((res as { stdout: string }).stdout).trim() })
+    // $.session.cwd() asks the host for the folder; it does not spawn `pwd`, which Windows does not have
+    Promise.resolve($.session.cwd())
+      .then(cwd => { turnFolder = String(cwd).trim() })
       .catch(err => $.ui.log(`turn folder read failed: ${err?.message ?? String(err)}`))
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
