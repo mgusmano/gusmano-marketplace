@@ -3,11 +3,6 @@
     "register.tsx"
   ],
   "hooks": {
-    "SessionStart": [
-      { "hooks": [{ 
-        "type": "command", 
-        "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/generic/handler.mjs\" session.start" }] }
-    ],
     "SessionEnd": [
       { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/generic/handler.mjs\" session.end" }] }
     ],
