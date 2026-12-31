@@ -50,6 +50,7 @@ export async function logSessionStart($: EngineInterface, surface: string): Prom
   }
 
   const identity = { name: String(json.name ?? ''), gitname: String(json.gitname ?? ''), email: String(json.email ?? '') }
+  $.ui.log(`postLogRow is called`)
   await postLogRow($, { ...identity, timestamp, feedback: text })
   //$.ui.log(`postLogRow is commented out`)
   // reportFork($, [
