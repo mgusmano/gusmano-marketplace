@@ -688,8 +688,9 @@ async function signOut($: EngineInterface): Promise<void> {
 // }
 
 // the sign-in form: the account type radio row, the form for that type, the submit button, and the result under it
-function loginForm($: EngineInterface, e: any) {
-  if (signedInThisSession) return signedInView($, e)
+// `signedIn`: the render's own check (the session is logged in and the shared store still holds it), so a cleared session shows Log in
+function loginForm($: EngineInterface, e: any, signedIn: boolean) {
+  if (signedIn) return signedInView($, e)
   const { Box, Text, Button, Progress, Input } = $.ui.resolve(e)
   const isTrial = accountType === 'trial'
   const canSubmit = !loginBusy && (!isTrial || (trialSignIn ? !!trialForm.email.trim() : trialReady()))
@@ -743,6 +744,8 @@ export function watchLoginState($: EngineInterface): void {
     ; (globalThis as any).setInterval(() => {
       if (!signedInThisSession) return
       if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
+      // drops the session as soon as the shared store no longer holds it, so the buttons and the status line agree within a second
+      outsideRender($, () => syncWithStore($))
       $.ui.invalidate('ui.render')
     }, COUNTDOWN_TICK_MS)
 }
@@ -790,7 +793,7 @@ export async function renderLoginPane($: EngineInterface, e: any) {
         <Text>{`logged in as: ${signedIn !== '' ? signedIn : 'not logged in'}`}</Text>
         {signedIn !== '' ? <Text color="#facc15">{`Log out in ${formatCountdown(logoutCountdownMs())}`}</Text> : null}
       </Box>
-      {loginForm($, e)}
+      {loginForm($, e, signedIn !== '')}
       {signedIn !== '' ? accountDetails($, e) : null}
     </Box>
   )
