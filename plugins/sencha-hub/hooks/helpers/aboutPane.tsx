@@ -42,8 +42,8 @@ With the tips on, hover over a button to see what it does. The ? beside a button
 
 // Renders the About pane: the header, with the close button at its right, then the help markdown.
 export async function renderAboutPane($: EngineInterface, e: any) {
-  const { Box, Button, Markdown } = $.ui.resolve(e)
-  const { header } = await buildHeader($, e)
+  const { Box, Button, Markdown, Text } = $.ui.resolve(e)
+  const { header } = await buildHeader($, e, 'About Sencha Hub')
   return (
     <Box flexDirection="column">
       <Box flexDirection="row">

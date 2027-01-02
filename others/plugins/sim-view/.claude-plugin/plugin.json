@@ -1,0 +1,1 @@
+{ "name": "sim-view", "version": "0.1.0", "description": "A pane beside the chat showing a live screenshot of the booted iOS simulator", "types": "./types/index.d.ts" }

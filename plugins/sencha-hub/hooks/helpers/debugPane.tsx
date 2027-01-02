@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { doError } from '../../common'
 import { buildHeader } from './header'
 import { clearLog } from './debug'
+import { applyMaskedInput, maskedDisplay } from './maskedKey'
 
 // the debug pane's id, opened from the Debug button
 export const DEBUG_PANE = 'sencha-debug-tail'
@@ -10,30 +11,22 @@ export const DEBUG_PANE = 'sencha-debug-tail'
 const TAIL_LINES = 300
 // the most characters the pane draws; the Log pane's note says the engine refuses a draw over 100000 characters
 const TAIL_CHARS = 90000
-// how often the pane checks sencha.log for new lines, in milliseconds
-const POLL_MS = 500
 
-// the lines shown in the pane, and the status text shown when there are none
+// the lines shown in the pane, and the status text shown when there are none. Nothing is shown until Get is pressed.
 let tailText = ''
-let tailStatus = 'Waiting for the log…'
-// false while paused: the timer keeps running but does not read the file
-let following = true
-// the timer functions, typed here because the plugin's TypeScript setup does not declare them
-const timers = globalThis as unknown as {
-  setInterval(handler: () => void, ms: number): unknown
-  clearInterval(id: unknown): void
-}
-// the poll timer, running while the pane is open
-let timer: unknown = null
+let tailStatus = 'Press Get to load the log.'
+// true when tailStatus is an error, so it shows in the same red as the Activity Log's errors
+let tailFailed = false
+// the admin key typed in the pane: kept in memory only, never written to disk
+let debugKey = ''
 
-// reads the newest lines of sencha.log in the session's folder; returns true when the shown text changed
-async function readTail($: EngineInterface): Promise<boolean> {
+// reads the newest lines of sencha.log in the session's folder
+async function readTail($: EngineInterface): Promise<void> {
   const path = `${await $.session.cwd()}/sencha.log`
   if (!(await $.fs.exists(path))) {
-    const changed = tailText !== ''
     tailText = ''
     tailStatus = 'No log yet.'
-    return changed
+    return
   }
   const lines = String(await $.fs.read(path)).split('\n')
   // control characters (such as the ANSI colour codes the log can hold) would garble the pane, so they become spaces
@@ -44,58 +37,73 @@ async function readTail($: EngineInterface): Promise<boolean> {
     const newline = text.indexOf('\n', cut)
     text = newline === -1 ? '' : text.slice(newline + 1)
   }
-  const changed = text !== tailText
   tailText = text
-  tailStatus = ''
-  return changed
+  tailStatus = text === '' ? 'No log rows yet.' : ''
+  tailFailed = false
 }
 
-// one poll: reads the file and redraws only when something new came in
-async function tick($: EngineInterface) {
-  if (!following) return
+// the message shown when Get or Clear is pressed with no admin key typed
+const KEY_NEEDED = 'Admin key is needed. Type it above, then press Get or Clear again.'
+
+// true when an admin key is typed; otherwise shows the message and returns false
+function hasKey($: EngineInterface): boolean {
+  if (debugKey.trim() !== '') return true
+  tailText = ''
+  tailStatus = KEY_NEEDED
+  tailFailed = true
+  $.ui.invalidate('ui.render')
+  return false
+}
+
+// Loads the log once, when Get is pressed (the pane does not follow the file)
+async function getLog($: EngineInterface): Promise<void> {
+  if (!hasKey($)) return
+  tailStatus = 'Loading…'
+  tailFailed = false
+  $.ui.invalidate('ui.render')
   try {
-    if (await readTail($)) $.ui.invalidate('ui.render')
+    await readTail($)
   }
   catch (err: any) {
     tailText = ''
-    tailStatus = `Log could not be read: ${err?.message ?? String(err)}`
-    $.ui.invalidate('ui.render')
+    tailStatus = `Log could not load: ${err?.message ?? String(err)}`
+    tailFailed = true
   }
+  $.ui.invalidate('ui.render')
 }
 
-// starts following sencha.log; called when the pane opens. Does nothing if it is already running.
-export function startTail($: EngineInterface) {
-  if (timer) return
-  timer = timers.setInterval(() => { tick($).catch(err => doError($, err)) }, POLL_MS)
-  tick($).catch(err => doError($, err))
-}
-
-// stops following sencha.log; called when the pane closes
-export function stopTail() {
-  if (timer) timers.clearInterval(timer)
-  timer = null
-}
-
-// opens the debug pane and starts following the log
+// opens the debug pane. Its log loads when Get is pressed.
 export async function openDebugPane($: EngineInterface) {
   await $.ui.open({ id: DEBUG_PANE, title: 'Debug Console', focus: true, closeOnEscape: true })
-  startTail($)
 }
 
-// Renders the debug pane: the Pause/Follow, Clear and close buttons, then the newest lines of the log.
+// Renders the debug pane the same way as the Activity Log: the header with close, the admin key field, the Get button,
+// and then the log lines (or the status text) only after Get has been pressed.
 export async function renderDebugPane($: EngineInterface, e: any) {
-  const { Box, Text, Button } = $.ui.resolve(e)
-  const { header } = await buildHeader($, e)
+  const { Box, Text, Button, Input } = $.ui.resolve(e)
+  const { header } = await buildHeader($, e, 'Debug Console')
   return (
     <Box flexDirection="column">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />
-        <Button key="tail-close" label="close" onPress={() => { stopTail(); $.ui.close({ id: DEBUG_PANE }).catch(() => undefined) }} />
+        <Button key="tail-close" label="close" onPress={() => { $.ui.close({ id: DEBUG_PANE }).catch(() => undefined) }} />
+      </Box>
+      <Box flexDirection="column" width={'100%'} marginTop={1}>
+        <Input
+          key="debug-key"
+          label={'Admin key:\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'}
+          placeholder={'Enter Admin key\n' + '*Required*'}
+          rows={2}
+          value={maskedDisplay(debugKey)}
+          onInput={(value: string) => { debugKey = applyMaskedInput(debugKey, value); $.ui.invalidate('ui.render') }}
+          onSubmit={(value: string) => { debugKey = applyMaskedInput(debugKey, value); getLog($).catch(err => doError($, err)) }}
+        />
       </Box>
       <Box flexDirection="row" gap={e.surface === 'vscode' ? 0.5 : 0}>
-        <Button key="tail-follow" label={following ? 'Pause' : 'Follow'} onPress={() => { following = !following; $.ui.invalidate('ui.render') }} />
+        <Button key="tail-get" label="Get" onPress={() => { getLog($).catch(err => doError($, err)) }} />
         <Button key="tail-clear" label="Clear" onPress={() => {
+          if (!hasKey($)) return
           clearLog($)
             .then(() => readTail($))
             .then(() => $.ui.invalidate('ui.render'))
@@ -103,7 +111,7 @@ export async function renderDebugPane($: EngineInterface, e: any) {
         }} />
       </Box>
       {tailText === ''
-        ? <Box marginTop={1}><Text dimColor>{tailStatus}</Text></Box>
+        ? <Box marginTop={1}><Text dimColor={!tailFailed} color={tailFailed ? '#f87171' : undefined}>{tailStatus}</Text></Box>
         : <Box marginTop={1} flexDirection="column"><Text mono wrap="wrap">{tailText}</Text></Box>}
     </Box>
   )

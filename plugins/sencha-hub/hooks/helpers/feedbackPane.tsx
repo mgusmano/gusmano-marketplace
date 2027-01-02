@@ -24,6 +24,16 @@ function errorMessage(text: string): string {
   return text
 }
 
+// the message shown when Send is pressed (or Enter is) with no feedback typed
+const FEEDBACK_NEEDED = 'Feedback is required. Type it above, then press Send.'
+
+// shows the missing-feedback message under the Send button, in red, and redraws the pane
+function setMissingFeedback($: EngineInterface): void {
+  feedbackStatus = FEEDBACK_NEEDED
+  feedbackFailed = true
+  $.ui.invalidate('ui.render')
+}
+
 // Posts one feedback row for the given user and records the result for the form to show.
 async function sendFeedback($: EngineInterface, text: string, who: SessionIdentity): Promise<void> {
   feedbackSending = true
@@ -67,17 +77,19 @@ async function sendFeedback($: EngineInterface, text: string, who: SessionIdenti
 export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | null, loggedInAs: string, stored: { name: string; gitname: string } | null) {
   let { Box, Text, Input, Button, Progress } = $.ui.resolve(e);
   return (
-    <Box flexDirection="column" width="100%" flexGrow={1}>
-      <Text>Give us your feedback</Text>
-      <Text>{`name: ${stored?.name ?? ''}`}</Text>
-      <Text>{`git name: ${stored?.gitname ?? ''}`}</Text>
-      <Text>{`logged in as: ${loggedInAs !== '' ? loggedInAs : 'not logged in'}`}</Text>
-      <Box width="100%" flexGrow={1} borderStyle="round">
+    <Box flexDirection="column" gap="sm">
+      <Box flexDirection="column">
+        <Text>{`name: ${stored?.name ?? ''}`}</Text>
+        <Text>{`git name: ${stored?.gitname ?? ''}`}</Text>
+        <Text>{`logged in as: ${loggedInAs !== '' ? loggedInAs : 'not logged in'}`}</Text>
+      </Box>
+      <Text>Give us your feedback.</Text>
+      <Box flexDirection="column" width={'100%'} marginTop={1}>
         <Input
           key="feedback-text"
-          label="Feedback:"
-          placeholder="feedback to send"
-          rows={4}
+          label={'Feedback:'}
+          placeholder={'Enter Feedback\n' + '*Required*'}
+          rows={2}
           value={feedbackText}
           onInput={(value: string) => {
             feedbackText = value
@@ -88,7 +100,8 @@ export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | 
             if (who && value.trim() !== '' && !feedbackSending) {
               sendFeedback($, value, who).catch(err => doError($, err))
             } else {
-              $.ui.invalidate('ui.render')
+              if (value.trim() === '') setMissingFeedback($)
+              else $.ui.invalidate('ui.render')
             }
           }}
         />
@@ -101,6 +114,8 @@ export function feedbackForm($: EngineInterface, e: any, who: SessionIdentity | 
           onPress={async () => {
             // the user details come from the session-start log, so nothing is sent before it succeeds
             if (!who) return
+            // nothing is sent without feedback typed: the message shows instead, as the other panes do
+            if (feedbackText.trim() === '') { setMissingFeedback($); return }
             sendFeedback($, feedbackText, who).catch(err => doError($, err))
           }}
         />
@@ -130,13 +145,13 @@ export async function openFeedbackPane($: EngineInterface) {
 
 // Renders the Feedback pane: the header, then the feedback form (Send stays disabled until the session is logged).
 export async function renderFeedbackPane($: EngineInterface, e: any, session: SessionIdentity | null, loggedInAs: string, stored: { name: string; gitname: string } | null) {
-  const { Box, Button } = $.ui.resolve(e)
+  const { Box, Button, Text } = $.ui.resolve(e)
   // a signed-in account is enough to send; the session-start log only adds the details it has already read
   const who: SessionIdentity | null = session
     ?? (loggedInAs !== '' ? { name: stored?.name ?? '', gitname: stored?.gitname ?? '', email: loggedInAs } : null)
-  const { header } = await buildHeader($, e)
+  const { header } = await buildHeader($, e, 'Send Feedback')
   return (
-    <Box flexDirection="column" width="100%" flexGrow={1} gap="md">
+    <Box flexDirection="column" gap="sm">
       {/* the header row holds the close button at its right, as in the Usage and Log panes */}
       <Box flexDirection="row">
         {header}

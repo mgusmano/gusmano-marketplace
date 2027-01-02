@@ -35,7 +35,7 @@ function jsonLine(line: string, Text: any, i: number) {
 // The refresh button reads the usage again.
 export async function renderUsagePane($: EngineInterface, e: any) {
   const { Box, Markdown, Button, Text } = $.ui.resolve(e)
-  const { header } = await buildHeader($, e)
+  const { header } = await buildHeader($, e, 'Usage Statistics')
   return (
     <Box flexDirection="column">
       <Box flexDirection="row">

@@ -8,8 +8,10 @@ export const windowAtom = atom({ plugin: 'sencha-hub', key: 'window' } as const,
 export const percentAtom = atom({ plugin: 'sencha-hub', key: 'percent' } as const, null)
 export const costAtom = atom({ plugin: 'sencha-hub', key: 'cost' } as const, null as number | null)
 
-// reads the session's context and cost usage into the atoms above, from one usage call; keeps the last reading on error
-export async function refresh($: EngineInterface) {
+// reads the session's context and cost usage into the atoms above, from one usage call; keeps the last reading on error.
+// Every successful read redraws the footer, so a new page (session.start) or a finished turn shows the numbers without a manual refresh.
+// A failed read (the host may not have usage ready yet on a new page) is retried once after a short wait.
+export async function refresh($: EngineInterface, retriesLeft = 1) {
   try {
     //const { version, base, builtAt } = await $.session.version()
     // same call as the usage pane, so the footer and the pane read the same numbers
@@ -26,8 +28,12 @@ export async function refresh($: EngineInterface) {
     await update($, percentAtom, () => fill)
     // the cost comes from the same usage call
     await update($, costAtom, () => cost?.usd ?? null)
+    $.ui.invalidate('ui.render')
   } catch {
-    // keep the last reading
+    // keep the last reading, and try again shortly
+    if (retriesLeft > 0) {
+      (globalThis as any).setTimeout(() => { refresh($, retriesLeft - 1).catch(() => undefined) }, 1000)
+    }
   }
 }
 

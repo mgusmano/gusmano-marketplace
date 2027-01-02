@@ -30,3 +30,15 @@ export async function fetchLogRows($: EngineInterface, readKey: string): Promise
   if (res.status !== 200 || !body.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
   return body.rows ?? []
 }
+
+// Clears every row of the log table, sent with the admin key the person typed in the Log pane (never stored).
+// Throws when the Worker refuses (no key, a wrong key, or the clear not configured on the Worker).
+export async function clearLogRows($: EngineInterface, adminKey: string): Promise<void> {
+  const res = await $.http.fetch(LOG_URL, { method: 'DELETE', headers: { 'X-Log-Key': adminKey } })
+  const text = String(res.text ?? '')
+  // any 2xx is success (a 204 has no body); a non-2xx reply carries the Worker's error when it sends JSON
+  if (res.status >= 200 && res.status < 300) return
+  let error: string | undefined
+  try { error = (JSON.parse(text) as { error?: string }).error } catch { /* not JSON */ }
+  throw new Error(error ?? `HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`)
+}

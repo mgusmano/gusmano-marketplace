@@ -80,7 +80,7 @@ export async function renderMessagePane($: EngineInterface, e: any) {
     messageLoaded = true
     ;(globalThis as any).setTimeout(() => { loadMessage($).catch(err => doError($, err)) }, 0)
   }
-  const { header } = await buildHeader($, e)
+  const { header } = await buildHeader($, e, 'Hub Message Board')
   return (
     <Box flexDirection="column">
       <Box flexDirection="row">
@@ -92,22 +92,23 @@ export async function renderMessagePane($: EngineInterface, e: any) {
         <Text>Current message:</Text>
         <Text color="cyan">{currentMessage === '' ? '(none)' : currentMessage}</Text>
       </Box>
-      <Box flexDirection="row" gap={1} marginTop={1}>
-        <Text>New message:</Text>
+      <Box flexDirection="column" width={'100%'} marginTop={1}>
         <Input
           key="message-draft"
-          placeholder="type the new message"
-          rows={4}
+          label={'New message:'}
+          placeholder={'Enter New message\n' + '*Required*'}
+          rows={2}
           value={draft}
           onInput={(value: string) => { draft = value }}
           onSubmit={(value: string) => { draft = value; saveMessage($).catch(err => doError($, err)) }}
         />
       </Box>
-      <Box flexDirection="row" gap={1} marginTop={1}>
-        <Text>Admin key:</Text>
+      <Box flexDirection="column" width={'100%'} marginTop={1}>
         <Input
           key="message-key"
-          placeholder="admin key"
+          label={'Admin key:\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'}
+          placeholder={'Enter Admin key\n' + '*Required*'}
+          rows={2}
           value={maskedDisplay(messageKey)}
           onInput={(value: string) => { messageKey = applyMaskedInput(messageKey, value); $.ui.invalidate('ui.render') }}
           onSubmit={(value: string) => { messageKey = applyMaskedInput(messageKey, value); saveMessage($).catch(err => doError($, err)) }}

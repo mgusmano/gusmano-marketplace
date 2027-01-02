@@ -63,6 +63,8 @@ let heldPrompt = ''
 let lastSignedInEmail = ''
 let loginBusy = false
 let loginStatus = ''
+// true when loginStatus is an error (drawn in red, as the other panes draw errors)
+let loginStatusIsError = false
 // the whole account data the last successful sign-in returned, or null
 let loginAccount: SenchaAccount | null = null
 // the access token the sign-in returned (Pro and Enterprise only), shown with the account data; kept only in this module
@@ -190,33 +192,35 @@ async function finishSignIn($: EngineInterface, email: string, data: SenchaAccou
 async function signIn($: EngineInterface): Promise<void> {
   loginBusy = true
   loginStatus = ''
+  loginStatusIsError = false
   loginAccount = null
   $.ui.invalidate('ui.render')
   try {
     if (accountType === 'trial' && trialSignIn) {
       const email = trialForm.email.trim()
-      if (!email) { loginStatus = 'Enter the email you started the trial with.'; return }
+      if (!email) { loginStatus = 'Enter the email you created the trial with.'; loginStatusIsError = true; return }
       const result = await senchaTrialLogin($, email)
       if (result.success && result.data) await finishSignIn($, email, result.data, undefined, result.entitlement)
-      else { loginStatus = result.error ?? 'Log-in failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
+      else { loginStatus = result.error ?? 'Log-in failed.'; loginStatusIsError = true; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
       return
     }
     if (accountType === 'trial') {
       const form = { ...trialForm, email: trialForm.email.trim() }
       const result = await senchaTrial($, form)
       if (result.success && result.data) await finishSignIn($, form.email, result.data, undefined, result.entitlement)
-      else { loginStatus = result.error ?? 'Trial start failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
+      else { loginStatus = result.error ?? 'Trial start failed.'; loginStatusIsError = true; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
       return
     }
     const email = loginEmail.trim()
     const password = loginPassword
-    if (!email || !password) { loginStatus = 'Enter both an email and a password.'; return }
+    if (!email || !password) { loginStatus = 'Enter both an email and a password.'; loginStatusIsError = true; return }
     const result = await senchaLogin($, email, password, accountType)
     if (result.success && result.data) await finishSignIn($, email, result.data, result.token, result.entitlement)
-    else { loginStatus = result.error ?? 'Log-in failed.'; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
+    else { loginStatus = result.error ?? 'Log-in failed.'; loginStatusIsError = true; await signInLog($, signInCause(), 'failed', { error: loginStatus }) }
   }
   catch (err) {
     loginStatus = `Log-in failed: ${err instanceof Error ? err.message : String(err)}`
+    loginStatusIsError = true
     await signInLog($, signInCause(), 'threw', { message: loginStatus })
     doError($, err)
   }
@@ -270,7 +274,6 @@ async function expireLogin($: EngineInterface, showPane = false): Promise<void> 
       await update($, licenseTypeAtom, () => '')
       await clearEntitlement($)
     }
-    await signInLog($, 'verify entitlement', 'expired (login lifetime)', { ms: LOGIN_LIFETIME_MS })
     if (firstToExpire) {
       // the timer's log-out goes to the log table in D1 (through the Worker's /api/log), as a row with the account's identity
       const identity = await readIdentityRecord($)
@@ -342,23 +345,45 @@ function accountTypeRow($: EngineInterface, e: any) {
 }
 
 // one labelled row of the form: the label in the label column, the control beside it
-function formRow($: EngineInterface, e: any, label: string, control: any, key: string) {
+// `fill`: the control takes the rest of the pane's width and follows its resizing, instead of FIELD_WIDTH
+function formRow($: EngineInterface, e: any, label: string, control: any, key: string, fill = false) {
   const { Box, Text } = $.ui.resolve(e)
   return (
-    <Box key={key} flexDirection="row">
-      <Box width={LABEL_COLUMN} flexShrink={0}><Text>{label}</Text></Box>
-      <Box width={FIELD_WIDTH}>{control}</Box>
-    </Box>
+    control
   )
 }
 
-// a text input bound to one trial field
-function trialInput($: EngineInterface, e: any, field: keyof TrialForm, placeholder: string) {
+
+
+// // one labelled row of the form: the label in the label column, the control beside it
+// // `fill`: the control takes the rest of the pane's width and follows its resizing, instead of FIELD_WIDTH
+// function formRow($: EngineInterface, e: any, label: string, control: any, key: string, fill = false) {
+//   const { Box, Text } = $.ui.resolve(e)
+//   return (
+//     <Box key={key} flexDirection="row" gap="sm">
+//       <Box width={LABEL_COLUMN} flexShrink={0}><Text>{label}</Text></Box>
+//       {fill ? <Box flexDirection="row" gap="sm" flexGrow={1}>{control}</Box> : <Box flexDirection="row" gap="sm" width={FIELD_WIDTH}>{control}</Box>}
+//     </Box>
+//   )
+// }
+
+// a text input bound to one trial field. The field's name is its placeholder and there is no label, so every
+// trial field is the same width and starts at the same column.
+// the prefix a field draws before its box: the name, padded with no-break spaces to the width of the Enterprise form's "Email:" prefix
+// extra no-break spaces after a sign-up label, so its box starts in the same column as the others (tuned by eye: proportional text)
+const FIELD_LABEL_EXTRA: Record<string, number> = { 'First Name:': 2, 'Last Name:': 1, 'Email:': 5, 'Phone:': 3 }
+function fieldLabel(name: string): string {
+  return name.padEnd(13, '\u00A0') + '\u00A0'.repeat(FIELD_LABEL_EXTRA[name] ?? 0)
+}
+
+function trialInput($: EngineInterface, e: any, field: keyof TrialForm, text: string, name: string) {
   const { Input } = $.ui.resolve(e)
   return (
     <Input
       key={`trial-${field}`}
-      placeholder={placeholder}
+      label={fieldLabel(name)}
+      placeholder={'Enter ' + text + '\n' + '*Required*'}
+      rows={2}
       value={String(trialForm[field] ?? '')}
       onInput={(value: string) => { trialForm = { ...trialForm, [field]: value }; $.ui.invalidate('ui.render') }}
       onSubmit={(value: string) => { trialForm = { ...trialForm, [field]: value }; $.ui.invalidate('ui.render') }}
@@ -407,6 +432,7 @@ function findPicker<T extends { code: string; name: string }>(
     <Box flexDirection="column" gap="sm">
       {formRow($, e, `${label} find:`, <Input
         key={`${prefix}-filter`}
+        label={fieldLabel(`${label} find:`)}
         placeholder={`type to find a ${label.toLowerCase()}`}
         value={filter}
         onInput={(value: string) => { setFilter(value); $.ui.invalidate('ui.render') }}
@@ -435,12 +461,11 @@ function trialSignUpForm($: EngineInterface, e: any) {
   const stateLabel = registerOptions.stateLabels[t.country] ?? 'State'
   return (
     <Box flexDirection="column" gap="sm">
-      <Text>Start a 30-day trial. No password is needed.</Text>
-      {formRow($, e, 'First name:', trialInput($, e, 'firstName', 'First Name'), 'trial-first')}
-      {formRow($, e, 'Last name:', trialInput($, e, 'lastName', 'Last Name'), 'trial-last')}
-      {formRow($, e, 'Company:', trialInput($, e, 'company', 'Company'), 'trial-company')}
-      {formRow($, e, 'Email:', trialInput($, e, 'email', 'Email address'), 'trial-email')}
-      {formRow($, e, 'Phone:', trialInput($, e, 'phone', 'Phone number'), 'trial-phone')}
+      {formRow($, e, 'First Name:', trialInput($, e, 'firstName', 'First Name', 'First Name:'), 'trial-first')}
+      {formRow($, e, 'Last Name:', trialInput($, e, 'lastName', 'Last Name', 'Last Name:'), 'trial-last')}
+      {formRow($, e, 'Company:', trialInput($, e, 'company', 'Company', 'Company:'), 'trial-company')}
+      {formRow($, e, 'Email:', trialInput($, e, 'email', 'Email', 'Email:'), 'trial-email')}
+      {formRow($, e, 'Phone:', trialInput($, e, 'phone', 'Phone Number', 'Phone:'), 'trial-phone')}
       {findPicker($, e, 'trial-country', 'Country', countries, t.country, countryFilter,
         value => { countryFilter = value },
         code => { trialForm = { ...trialForm, country: code, state: '' }; stateFilter = ''; countryFilter = ''; $.ui.invalidate('ui.render') },
@@ -469,10 +494,12 @@ function trialSignUpForm($: EngineInterface, e: any) {
 function trialSignInForm($: EngineInterface, e: any) {
   const { Box, Input } = $.ui.resolve(e)
   return (
-    <Box flexDirection="column" gap="sm">
+    <Box flexDirection="column" width={'100%'} gap="sm">
       {formRow($, e, 'Email:', <Input
         key="trial-signin-email-input"
-        placeholder="Email you signed up with"
+        placeholder={'Enter Email\n' + '*Required*'}
+        label={'Email:\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'}
+        rows={2}
         value={trialForm.email}
         onInput={(value: string) => { trialForm = { ...trialForm, email: value }; $.ui.invalidate('ui.render') }}
         // Enter runs Log in to trial
@@ -488,21 +515,59 @@ function trialSignInForm($: EngineInterface, e: any) {
 
 // the Pro or Enterprise form: email and password
 function passwordSignInForm($: EngineInterface, e: any) {
-  const { Box, Input } = $.ui.resolve(e)
+  const { Box, Input, Text } = $.ui.resolve(e)
   return (
-    <Box flexDirection="column" gap="sm">
+    <Box flexDirection="column" width={'100%'} gap="sm" marginBottom="sm">
+
+      {/* <Box flexDirection="column" gap="sm">
+        <Input
+          key="login-email2"
+          label={'Email:\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'}
+          placeholder="you@example.com"
+          value={loginEmail}
+          rows={2}
+          onInput={(value: string) => { loginEmail = value }}
+          onSubmit={(value: string) => { loginEmail = value; $.ui.invalidate('ui.render') }}
+        />
+      </Box>
+
+      <Box flexDirection="column" gap="sm">
+        <Input
+          key="login-password2"
+          label="Password:"
+          placeholder="password"
+          value={'*'.repeat(loginPassword.length)}
+          rows={2}
+          onInput={(value: string) => {
+            // the field holds stars for the password so far, so the stars that are still there are kept and the rest is typed
+            const kept = leadingStars(value, loginPassword.length)
+            loginPassword = loginPassword.slice(0, kept) + value.slice(kept)
+            $.ui.invalidate('ui.render')
+          }}
+          onSubmit={() => { signIn($).catch(err => doError($, err)) }}
+        />
+      </Box>
+
+      <Box flexDirection="column" gap="sm">
+        <Text size="caption">The password is not kept after a sign-in attempt.</Text>
+      </Box> */}
+
       {formRow($, e, 'Email:', <Input
         key="login-email"
-        placeholder="you@example.com"
+        placeholder={'Enter Email\n' + '*Required*'}
         value={loginEmail}
+        label={'Email:\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0'}
+        rows={2}
         onInput={(value: string) => { loginEmail = value }}
         onSubmit={(value: string) => { loginEmail = value; $.ui.invalidate('ui.render') }}
-      />, 'login-email-row')}
+      />, 'login-email-row', true)}
       {formRow($, e, 'Password:', <Input
-        key="login-password"
-        placeholder="password"
+        key="login-password2"
+        placeholder={'Enter Password\n' + '*Required*'}
         // the input has no masked mode: it draws one star per character, and the real password is kept here
         value={'*'.repeat(loginPassword.length)}
+        label="Password:"
+        rows={2}
         onInput={(value: string) => {
           // the field holds stars for the password so far, so the stars that are still there are kept and the rest is typed
           const kept = leadingStars(value, loginPassword.length)
@@ -510,7 +575,7 @@ function passwordSignInForm($: EngineInterface, e: any) {
           $.ui.invalidate('ui.render')
         }}
         onSubmit={() => { signIn($).catch(err => doError($, err)) }}
-      />, 'login-password-row')}
+      />, 'login-password-row', true)}
     </Box>
   )
 }
@@ -555,7 +620,7 @@ function outsideRender($: EngineInterface, run: () => Promise<unknown>): void {
     return
   }
   // a timer, not a microtask: the write must land after the current render dispatch has finished, or the host refuses it
-  ;(globalThis as any).setTimeout(() => { Promise.resolve().then(run).catch(err => doError($, err)) }, 0)
+  ; (globalThis as any).setTimeout(() => { Promise.resolve().then(run).catch(err => doError($, err)) }, 0)
 }
 
 async function syncWithStore($: EngineInterface): Promise<void> {
@@ -602,33 +667,60 @@ async function signOut($: EngineInterface): Promise<void> {
   $.ui.invalidate('ui.render')
 }
 
+// function loginForm($: EngineInterface, e: any) {
+//   if (signedInThisSession) return signedInView($, e)
+//   const { Box, Text, Button, Progress, Input } = $.ui.resolve(e)
+//   const isTrial = accountType === 'trial'
+//   const canSubmit = !loginBusy && (!isTrial || (trialSignIn ? !!trialForm.email.trim() : trialReady()))
+//   const heading = isTrial ? (trialSignIn ? 'Log in to your trial' : 'Start a trial') : 'Log in to your Sencha account'
+//   return (
+//     <Box flexDirection="column" width={'100%'} gap="sm">
+
+
+//       {isTrial
+//         ? <Text>hi</Text>
+//         : passwordSignInForm($, e)
+//       }
+
+//     </Box>
+
+//   )
+// }
+
 // the sign-in form: the account type radio row, the form for that type, the submit button, and the result under it
 function loginForm($: EngineInterface, e: any) {
   if (signedInThisSession) return signedInView($, e)
-  const { Box, Text, Button, Progress } = $.ui.resolve(e)
+  const { Box, Text, Button, Progress, Input } = $.ui.resolve(e)
   const isTrial = accountType === 'trial'
   const canSubmit = !loginBusy && (!isTrial || (trialSignIn ? !!trialForm.email.trim() : trialReady()))
-  const heading = isTrial ? (trialSignIn ? 'Log in to your trial' : 'Start a trial') : 'Log in to your Sencha account'
+  const accountName = accountType === 'enterprise' ? 'Enterprise' : 'Pro'
+  const heading = isTrial ? (trialSignIn ? 'Log into your Sencha Trial account' : 'Create a 30-day Sencha trial account. No password is needed.') : `Log in to your Sencha ${accountName} account`
   return (
     <Box flexDirection="column" width={'100%'} gap="sm">
+
+
+
+
+
+
+      {accountTypeRow($, e)}
       {isTrial
         ? (
-          <Box key="trial-heading-row" flexDirection="row" gap="sm">
+          <Box key="trial-heading-row" flexDirection="row" gap="sm" height={1}>
             <Text>{heading}</Text>
             <Box flexGrow={1} />
             {trialSignIn
-              ? <Button key="trial-to-signup" label="Start a new trial instead" onPress={() => { trialSignIn = false; loginStatus = ''; trialForm = { ...trialForm, email: trialForm.email || loginEmail }; $.ui.invalidate('ui.render') }} />
+              ? <Button key="trial-to-signup" label="Create a Sencha trial account" onPress={() => { trialSignIn = false; loginStatus = ''; trialForm = { ...trialForm, email: trialForm.email || loginEmail }; $.ui.invalidate('ui.render') }} />
               : <Button key="trial-to-signin" label="Already have a trial? Log In" onPress={() => { trialSignIn = true; loginStatus = ''; trialForm = { ...trialForm, email: trialForm.email || loginEmail }; $.ui.invalidate('ui.render') }} />}
           </Box>
         )
         : <Text>{heading}</Text>}
-      {accountTypeRow($, e)}
       {isTrial
         ? (trialSignIn ? trialSignInForm($, e) : trialSignUpForm($, e))
         : passwordSignInForm($, e)}
       <Button
         key="login-submit"
-        label={isTrial ? (trialSignIn ? 'Log in to trial' : 'Start trial') : 'Log in'}
+        label={isTrial ? (trialSignIn ? 'Log in to trial' : 'Create trial') : 'Log in'}
         disabled={!canSubmit}
         onPress={() => { signIn($).catch(err => doError($, err)) }}
       />
@@ -636,7 +728,7 @@ function loginForm($: EngineInterface, e: any) {
         {loginBusy
           ? <Progress key="login-progress" label={isTrial ? 'Submitting...' : 'Logging in...'} />
           : loginStatus
-            ? <Text>{loginStatus}</Text>
+            ? <Text color={loginStatusIsError ? '#f87171' : undefined}>{loginStatus}</Text>
             : null}
       </Box>
     </Box>
@@ -646,13 +738,13 @@ function loginForm($: EngineInterface, e: any) {
 export function watchLoginState($: EngineInterface): void {
   if (loginWatchStarted) return
   loginWatchStarted = true
-  ;(globalThis as any).setInterval(() => { outsideRender($, () => checkStoredLogin($)) }, LOGIN_WATCH_MS)
-  // the log-out timer: redraws the header while logged in, and ends the log-in the moment its time runs out
-  ;(globalThis as any).setInterval(() => {
-    if (!signedInThisSession) return
-    if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
-    $.ui.invalidate('ui.render')
-  }, COUNTDOWN_TICK_MS)
+    ; (globalThis as any).setInterval(() => { outsideRender($, () => checkStoredLogin($)) }, LOGIN_WATCH_MS)
+    // the log-out timer: redraws the header while logged in, and ends the log-in the moment its time runs out
+    ; (globalThis as any).setInterval(() => {
+      if (!signedInThisSession) return
+      if (loginLifetimeOver()) { outsideRender($, () => expireLogin($, true)); return }
+      $.ui.invalidate('ui.render')
+    }, COUNTDOWN_TICK_MS)
 }
 
 // Restores a Pro or Enterprise sign-in kept from an earlier session: checks the stored entitlement offline and, if it is
@@ -680,13 +772,13 @@ export async function inRender<T>(draw: () => Promise<T>): Promise<T> {
 export async function renderLoginPane($: EngineInterface, e: any) {
   // renders only read state; the restore and identity lookup run from the Login button (see prepareLoginPane)
   const { Box, Button, Text } = $.ui.resolve(e)
-  const { header } = await buildHeader($, e)
+  const { header } = await buildHeader($, e, 'Log In to Sencha')
   // the stored identity's name and git name, shown as plain text to check whether the fields hold data
   const identity = await readIdentityRecord($)
   // the countdown shows only while signed in (a log out made in another session counts as signed out)
   const signedIn = (await loginIsStale($)) ? '' : await read($, loginAtom)
   return (
-    <Box flexDirection="column" gap="md">
+    <Box flexDirection="column" gap="sm">
       <Box flexDirection="row">
         {header}
         <Box flexGrow={1} />
@@ -699,15 +791,15 @@ export async function renderLoginPane($: EngineInterface, e: any) {
         {signedIn !== '' ? <Text color="#facc15">{`Log out in ${formatCountdown(logoutCountdownMs())}`}</Text> : null}
       </Box>
       {loginForm($, e)}
-      {accountDetails($, e)}
+      {signedIn !== '' ? accountDetails($, e) : null}
     </Box>
   )
 }
 
-// the signed-in account's data, shown in the pane: nothing while signed out
+// the signed-in account's data, shown in the pane: nothing while signed out (or after a log out, expiry or a log out elsewhere)
 function accountDetails($: EngineInterface, e: any) {
   const { Box, Text } = $.ui.resolve(e)
-  if (!loginAccount) return null
+  if (!signedInThisSession || !loginAccount) return null
   return (
     <Box key="login-account" flexDirection="column">
       <Text>Account data:</Text>
@@ -726,6 +818,7 @@ async function restoreTrial($: EngineInterface): Promise<boolean> {
     if (result.answered) {
       await clearEntitlement($)
       loginStatus = result.error ?? 'Trial sign-in failed.'
+      loginStatusIsError = true
       $.ui.invalidate('ui.render')
     }
     return true
@@ -733,6 +826,8 @@ async function restoreTrial($: EngineInterface): Promise<boolean> {
   const data = (result.data ?? {}) as SenchaAccount
   signedInThisSession = true
   signedInAsTrial = true
+  // the trial's signed token is kept in memory again, so feedback and log-out send it after a restart
+  trialLogoutToken = result.entitlement ?? ''
   loginExpiresAt = Date.now() + LOGIN_LIFETIME_MS
   lastSignedInEmail = email
   loginEmail = email

@@ -64,17 +64,27 @@ async function openTreePane($: EngineInterface, signedIn: boolean): Promise<void
   await $.command.run({ command: TREE_PANE, args: '' })
 }
 
+// reads the footer numbers again a few times after a /clear or /compact, since the new session's usage may not be ready at once
+function refreshFooterSoon($: EngineInterface): void {
+  for (const ms of [0, 1000, 3000]) {
+    (globalThis as any).setTimeout(() => { refreshFooter($).catch(() => undefined) }, ms)
+  }
+}
+
 export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     restoreSignedIn($).catch(err => doError($, err))
     watchLoginState($)
     startUpdatePoll($)
+    await $.command.register({ name: 'test', description: 'show or hide the test row above the prompt (the T button)' })
     await refresh($)
     return next(e)
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('prompt.submit', async ($, e, next) => {
+    // a /clear typed or sent from the test row refreshes the footer (see refreshFooterSoon below)
+    if (/^\s*\/clear\s*$/.test(e.text ?? '')) refreshFooterSoon($)
     const modSkill = await isModSkillPrompt($, e.text)
     if (modSkill) await restoreSignedIn($)
     if ((await read($, loginAtom)) === '' && modSkill) {
@@ -95,6 +105,20 @@ export const register: Register = on => {
     return result
   })
 
+  // /clear starts a new session with no session.start and no turn, and /compact empties the window with no turn ending:
+  // read the numbers again for both. The new session's usage may not be ready at once, so the footer is read again a few times.
+  on('session.end', async ($, e, next) => {
+    const r = await next(e)
+    if (e.reason === 'clear') refreshFooterSoon($)
+    return r
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
+  on('session.compact', async ($, e, next) => {
+    const r = await next(e)
+    if (!e.agentId) await refreshFooter($).catch(() => undefined)
+    return r
+  }).catch(($, e, next) => { doError($, e, next); return next(e) })
+
   on('command.run', async ($, e, next) => {
     const modSkill = await isModSkillName($, e.command)
     if (modSkill) await restoreSignedIn($)
@@ -105,6 +129,14 @@ export const register: Register = on => {
       return { text: 'Sign in first. This command was not run. Use the sign-in button.' }
     }
     return next(e)
+  }).catch(($, e, next) => { doError($, e, next); return next(e) });
+
+  // /test does exactly what the T button above the prompt does: shows or hides the test row
+  on('command.run', { command: 'test' }, async $ => {
+    const shown = !(await readTestRow($))
+    await writeTestRow($, shown)
+    $.ui.invalidate('ui.render')
+    return { text: `Test row ${shown ? 'shown' : 'hidden'}.` }
   }).catch(($, e, next) => { doError($, e, next); return next(e) });
 
   on('turn.start', async ($, e, next) => {
@@ -240,10 +272,10 @@ export const register: Register = on => {
       { value: 'e', label: 'open a pane...' },
       ...(hasSteps ? [{ value: 'steps', label: 'Steps' }] : []),
       ...(hasTree ? [{ value: 'tree', label: 'Tree' }] : []),
-      { value: 'usage', label: 'Usage' },
-      { value: 'log', label: 'Log' },
-      { value: 'debug', label: 'Debug' },
-      { value: 'message', label: 'Message' },
+      { value: 'usage', label: 'Usage Statistics' },
+      { value: 'log', label: 'Activity Log' },
+      { value: 'debug', label: 'Debug Console' },
+      { value: 'message', label: 'Hub Message Board' },
     ]
     const testRow = () => (
       <Box flexDirection="column">
@@ -269,7 +301,7 @@ export const register: Register = on => {
         <Box key="testrow-spacer" flexGrow={1} />
         {withHelp('refresh-footer', <Button key="refresh-footer" label="refresh" onPress={() => { refreshFooter($).catch(err => doError($, err)) }} />)}
       </Box>
-      <Box key="testrow-session" flexDirection="row" marginTop={0.5}>
+      <Box key="testrow-session" flexDirection="row" marginTop={1}>
         <Text color="cyan" dimColor>{`session: ${sessionId}`}</Text>
       </Box>
       </Box>
@@ -352,12 +384,6 @@ export const register: Register = on => {
           {signedInAs !== ''
             ? <Box key="logged-in" flexDirection="row"><Text>Welcome</Text><Box marginLeft={1}><Text color="#22c55e">{`${signedInAs}${licenseSuffix}`}</Text></Box></Box>
             : <Box key="logged-in"><Text color="#f87171">not logged in</Text></Box>}
-          <Box flexGrow={1} />
-          {(columns === undefined || columns >= 65)
-            ? <Box key="test-toggle-gap">
-              {tip('test-row-toggle', <Button key="test-row-toggle" label="T" dimColor={!showTestRow} onPress={() => { closeHelp(); writeTestRow($, !showTestRow).then(() => $.ui.invalidate('ui.render')).catch(err => doError($, err)) }} />)}
-            </Box>
-            : null}
         </Box>
         <Box flexDirection="row" alignItems="center" marginLeft={0} marginTop={1} marginRight={0} marginBottom={0}>
           {updateStatusText() !== ''
